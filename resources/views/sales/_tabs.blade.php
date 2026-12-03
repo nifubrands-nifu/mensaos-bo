@@ -1,0 +1,1 @@
+<div class="tabs"><a class="{{ ($active ?? '') === 'quick' ? 'on' : '' }}" href="{{ route('sales.reports') }}">Quick reports</a>@foreach(\App\Services\ReportQuery::TYPES as $k => $l)<a class="{{ ($active ?? '') === $k ? 'on' : '' }}" href="{{ route('sales.report', $k) }}{{ ! empty($qs) ? '?'.$qs : '' }}">{{ $l }}</a>@endforeach</div>

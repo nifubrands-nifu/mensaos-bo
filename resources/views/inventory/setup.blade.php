@@ -1,0 +1,16 @@
+@extends('layouts.app')
+@section('title', 'Categories, allergens, tags')
+@section('content')
+<h1>Categories, allergens and tags</h1>
+@if(session('ok'))<p class="ok">{{ session('ok') }}</p>@endif
+@if($errors->has('form'))<p class="err">{{ $errors->first('form') }}</p>@endif
+<div class="card" style="max-width:760px"><h3 style="margin-top:0">Accounting categories</h3><p class="muted">Required when stock data goes to an accounting system. The main one is the default for new items.</p>
+<table><tbody>@foreach($categories as $k)<tr><td>{{ $k->code }}</td><td>{{ $k->name }}</td><td>{{ $k->is_main ? 'Main' : '' }}</td><td>{{ $k->is_active ? '' : 'Off' }}</td><td>@if($canEdit)<form method="post" action="{{ route('inventory.category') }}" class="row" style="gap:6px">@csrf<input type="hidden" name="id" value="{{ $k->id }}"><input type="hidden" name="code" value="{{ $k->code }}"><input type="text" name="name" value="{{ $k->name }}" size="14"><label><input type="checkbox" name="is_main" value="1" {{ $k->is_main ? 'checked' : '' }}>main</label><label><input type="checkbox" name="is_active" value="1" {{ $k->is_active ? 'checked' : '' }}>active</label><button class="btn small">Save</button></form>@endif</td></tr>@endforeach</tbody></table>
+@if($canEdit)<form method="post" action="{{ route('inventory.category') }}" class="row" style="gap:12px;align-items:end">@csrf<div><label>Code</label><input type="text" name="code" size="10" required></div><div><label>Name</label><input type="text" name="name" required></div><div><button class="btn">Add</button></div></form>@endif</div>
+<div class="card" style="max-width:760px"><h3 style="margin-top:0">Allergen groups</h3><p>@foreach($allergens as $a)<span class="badge">{{ $a->code }} {{ $a->name }}{{ $a->is_active ? '' : ' (off)' }}</span> @endforeach @if($allergens->isEmpty())<span class="muted">None yet.</span>@endif</p>
+@if($canEdit)<form method="post" action="{{ route('inventory.allergen') }}" class="row" style="gap:12px;align-items:end">@csrf<div><label>Code</label><input type="text" name="code" size="8" required></div><div><label>Name</label><input type="text" name="name" required></div><div><button class="btn">Add</button></div></form>@endif</div>
+<div class="card" style="max-width:760px"><h3 style="margin-top:0">Tags</h3><p class="muted">Analytical labels for grouping and searching items (Spicy, New, Low-calorie).</p>
+@foreach($tagGroups as $g)<p><b>{{ $g->name }}</b> {{ $g->multiple ? '(several allowed)' : '(one per item)' }}: @foreach($g->tags as $t)<span class="badge">{{ $t->name }}</span> @endforeach
+@if($canEdit)<form method="post" action="{{ route('inventory.tag', $g) }}" style="display:inline">@csrf<input type="text" name="name" placeholder="New tag" size="12" required><button class="btn small">Add</button></form>@endif</p>@endforeach
+@if($canEdit)<form method="post" action="{{ route('inventory.tag_group') }}" class="row" style="gap:12px;align-items:end">@csrf<div><label>New tag group</label><input type="text" name="name" required></div><div><label><input type="checkbox" name="multiple" value="1"> Several tags per item</label></div><div><button class="btn">Add group</button></div></form>@endif</div>
+@endsection

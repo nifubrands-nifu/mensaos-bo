@@ -1,0 +1,17 @@
+{
+  "name": "MensaOS Stock Count",
+  "short_name": "Stock",
+  "description": "Count stock with your phone",
+  "id": "/app/stock/",
+  "start_url": "/app/stock/",
+  "scope": "/app/stock/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070D22",
+  "theme_color": "#070D22",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

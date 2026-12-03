@@ -1,0 +1,24 @@
+@extends('layouts.app')
+@section('title', 'Wallet programs')
+@section('content')
+<h1>Wallet programs</h1>
+<p class="sub">A deposit program holds money a guest pays in and spends later. A limit program issues an allowance each day, week or month. Every movement is a ledger line that is never edited; a correction is a new line. Amounts are in the program's currency.</p>
+@if($errors->has('form'))<div class="card err">{{ $errors->first('form') }}</div>@endif
+<p><a class="btn" href="{{ route('loyalty.wallet.accounts') }}">Accounts</a> <a class="btn" href="{{ route('loyalty.wallet.holds') }}">Holds and exceptions</a></p>
+<div class="card"><table class="nodt"><thead><tr><th>Code</th><th>Name</th><th>Kind</th><th>Status</th><th>Offline</th><th class="n">Accounts</th><th class="n">Owed to guests</th><th></th></tr></thead><tbody>
+@foreach($programs as $p)<tr><td>{{ $p->code }}</td><td>{{ $p->name }} <span class="muted">v{{ $p->version }}</span></td><td>{{ $p->type === 'limit' ? ucfirst($p->period).' allowance '.number_format($p->allowance_cents/100,2) : 'Deposit' }} {{ $p->currency }}</td><td>{{ ucfirst($p->status) }}</td>
+<td>{{ ucfirst($p->offline_mode) }}@if($p->offline_mode==='fixed') ({{ number_format($p->offline_max_cents/100,2) }})@endif</td><td class="n">{{ $p->accounts }}</td><td class="n">{{ number_format($p->liability/100,2) }}</td>
+<td>@if($can)<form method="post" action="{{ route('loyalty.wallet.status', $p->id) }}" style="display:inline">@csrf @if($p->status==='active')<button class="btn" name="status" value="paused">Pause</button>@else<button class="btn" name="status" value="active">Switch on</button>@endif</form>@endif</td></tr>@endforeach</tbody></table>
+@if($programs->isEmpty())<p class="muted">No programs yet.</p>@endif</div>
+@if($can)<form method="post" action="{{ route('loyalty.wallet.save') }}" class="card" style="max-width:900px">@csrf<h3 style="margin-top:0">New program</h3>
+<div class="row" style="gap:12px;flex-wrap:wrap"><div><label>Code</label><input name="code" required maxlength="30" style="width:130px"></div><div style="flex:1"><label>Name</label><input name="name" required maxlength="100"></div>
+<div><label>Kind</label><select name="type"><option value="deposit">Deposit (guest tops up)</option><option value="limit">Limit (allowance)</option></select></div><div><label>Currency</label><input name="currency" value="{{ $sites->first()->currency ?? 'KES' }}" maxlength="3" style="width:70px"></div></div>
+<div class="row" style="gap:12px;flex-wrap:wrap"><div><label>Allowance (limit)</label><input name="allowance" style="width:110px"></div><div><label>Period</label><select name="period"><option value="">-</option><option>daily</option><option>weekly</option><option>monthly</option></select></div>
+<div><label><input type="checkbox" name="carry" value="1"> Unused allowance carries over</label></div><div><label>Smallest top-up</label><input name="min_topup" style="width:100px"></div><div><label>Wallet maximum</label><input name="max_balance" style="width:100px"></div><div><label>Top-up bonus %</label><input name="bonus_percent" style="width:80px"></div></div>
+<div class="row" style="gap:12px;flex-wrap:wrap"><div><label>Spending offline</label><select name="offline_mode"><option value="none">Not allowed</option><option value="cached">Up to the balance the till last saw</option><option value="fixed">Up to a fixed amount</option><option value="unlimited">Any amount (reconciled later)</option></select></div>
+<div><label>Fixed amount</label><input name="offline_max" style="width:100px"></div><div><label>Offline grace (hours)</label><input name="grace_hours" value="24" style="width:80px"></div><div><label>Cap per order</label><input name="per_order_cap" style="width:100px"></div></div>
+<div class="row" style="gap:12px;flex-wrap:wrap"><div style="flex:1"><label>Only these items (codes, comma)</label><input name="skus"></div><div style="flex:1"><label>Only these menu categories</label><input name="categories"></div><div><label>Usable from</label><input name="windows_from" placeholder="07:00" style="width:80px"></div><div><label>until</label><input name="windows_to" placeholder="11:00" style="width:80px"></div></div>
+<label>Chain (none = whole business)</label><select name="chain_id"><option value="">Whole business</option>@foreach($chains as $id => $n)<option value="{{ $id }}">{{ $n }}</option>@endforeach</select>
+<label>Stores (none ticked = all)</label><div>@foreach($sites as $s)<label style="margin-right:14px"><input type="checkbox" name="site_ids[]" value="{{ $s->id }}"> {{ $s->name }} ({{ $s->currency }})</label>@endforeach</div>
+<p><label><input type="checkbox" name="allow_hold" value="1"> Allow holds (set money aside for a future order)</label></p><button class="btn primary">Create program</button></form>@endif
+@endsection

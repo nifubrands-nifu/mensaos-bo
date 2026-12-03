@@ -1,0 +1,14 @@
+@extends('layouts.app')
+@section('title', 'Wallet')
+@section('content')
+<h1>{{ $c->display_name }} <span class="muted">· {{ $p->name }}</span></h1>
+@if(session('ok'))<div class="card ok">{{ session('ok') }}</div>@endif @if($errors->has('form'))<div class="card err">{{ $errors->first('form') }}</div>@endif
+<p class="sub">Balance <b>{{ number_format($balance/100,2) }} {{ $p->currency }}</b> · held {{ number_format($held/100,2) }} · {{ ucfirst($a->status) }} · <a href="{{ route('loyalty.wallet.accounts') }}">All accounts</a></p>
+@if($can)<div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-start">
+@if($p->type==='deposit')<form method="post" action="{{ route('loyalty.wallet.topup', $a->id) }}" class="card">@csrf<h3 style="margin-top:0">Top up</h3><input type="hidden" name="token" value="{{ \Illuminate\Support\Str::random(20) }}"><label>Amount paid in</label><input name="amount" required style="width:120px"><label>Note</label><input name="reason"><p><button class="btn primary">Top up</button></p></form>@endif
+<form method="post" action="{{ route('loyalty.wallet.adjust', $a->id) }}" class="card">@csrf<h3 style="margin-top:0">Correct</h3><input type="hidden" name="token" value="{{ \Illuminate\Support\Str::random(20) }}"><label>Amount (minus takes away)</label><input name="amount" required style="width:120px"><label>Reason (required)</label><input name="reason" required><p><button class="btn">Post correction</button></p></form>
+<form method="post" action="{{ route('loyalty.wallet.state', $a->id) }}" class="card">@csrf<h3 style="margin-top:0">Wallet</h3>@if($a->status==='active')<button class="btn" name="status" value="frozen">Freeze</button>@else<button class="btn" name="status" value="active">Unfreeze</button>@endif <button class="btn" name="do" value="rotate" onclick="return confirm('Replace the offline code? Use this if the guest lost their phone.')">Replace offline code</button></form></div>@endif
+<div class="card"><h3 style="margin-top:0">Ledger</h3><table class="nodt"><thead><tr><th>When</th><th>Kind</th><th class="n">Amount</th><th>Store</th><th>Order</th><th>Note</th></tr></thead><tbody>
+@foreach($ledger as $l)<tr><td>{{ \Illuminate\Support\Carbon::parse($l->created_at)->format('d M Y H:i') }}</td><td>{{ ucfirst($l->type) }}@if($l->offline) <span class="muted">offline</span>@endif</td><td class="n">{{ number_format($l->amount_cents/100,2) }}</td><td>{{ $sites[$l->site_id] ?? '' }}</td><td>{{ $l->order_ref }}</td><td>{{ $l->reason }}</td></tr>@endforeach</tbody></table></div>
+@if($holds->isNotEmpty())<div class="card"><h3 style="margin-top:0">Holds</h3><table class="nodt"><tbody>@foreach($holds as $h)<tr><td>{{ $h->hold_ref }}</td><td class="n">{{ number_format($h->amount_cents/100,2) }}</td><td>{{ ucfirst($h->state) }}</td><td>until {{ \Illuminate\Support\Carbon::parse($h->expires_at)->format('d M H:i') }}</td></tr>@endforeach</tbody></table></div>@endif
+@endsection

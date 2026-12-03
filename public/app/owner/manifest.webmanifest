@@ -1,0 +1,17 @@
+{
+  "name": "MensaOS Owner",
+  "short_name": "Owner",
+  "description": "How the business is doing, and what needs your decision",
+  "id": "/app/owner/",
+  "start_url": "/app/owner/",
+  "scope": "/app/owner/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070D22",
+  "theme_color": "#070D22",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

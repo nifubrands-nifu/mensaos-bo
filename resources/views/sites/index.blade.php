@@ -1,0 +1,16 @@
+@extends('layouts.app')
+@section('title','Sites')
+@section('content')
+@if(session('activation'))<div class="card" style="border-color:#2e7d32"><b>Sync code for {{ session('activation.site') }}</b>
+<p class="sub" style="margin:4px 0 8px">Paste this into the till's setup screen (<b>Sync code</b>). It holds this Back Office's address ({{ session('activation.address') }}) and a one-time key, so nothing goes in .env. It works once and expires in 60 minutes. It is not shown again.</p>
+<textarea id="synccode" readonly rows="3" style="width:100%;font-family:monospace;font-size:13px" onclick="this.select()">{{ session('activation.sync') }}</textarea>
+<div style="margin-top:8px"><button type="button" class="btn primary" onclick="var t=document.getElementById('synccode');t.select();navigator.clipboard?navigator.clipboard.writeText(t.value):document.execCommand('copy');this.textContent='Copied'">Copy sync code</button></div>
+<p class="sub" style="margin-top:10px">Or type the short key with the address: <span style="font-size:20px;letter-spacing:3px;font-family:monospace">{{ session('activation.value') }}</span></p></div>@endif
+<div class="row" style="align-items:center"><div><h1>Sites</h1><p class="sub">Each site's POS syncs with its own token.</p><p class="sub">This installation's address, for the tills: <b>{{ rtrim(config('app.url'),'/') }}</b>. It is also the cloud address in each till's setup; the <b>Activation code</b> button gives a sync code that carries it. All master data (menu, prices, tax, staff, floor) is kept here and flows down to the tills.</p></div>@if(auth()->user()->allows('sites.manage'))<a class="btn primary" href="{{ route('sites.create') }}">New site</a>@endif</div>
+<div class="card"><table><tr><th>Site</th><th>Timezone / currency</th><th>Last heard</th><th>Config</th><th>Terminals</th><th>Token</th><th></th></tr>
+@foreach($sites as $s)<tr><td>{{ $s->name }} <span class="muted">{{ $s->code }}</span> @unless($s->is_active)<span class="badge off">Off</span>@endunless</td><td>{{ $s->timezone }} · {{ $s->currency }}</td>
+<td>{{ $s->last_seen_at?->diffForHumans() ?? 'never' }} @if($s->is_active && $s->isStale())<span class="badge bad">Stale</span>@endif</td><td>{{ $s->active_version ? 'v'.$s->active_version : '—' }}@if($live && $s->active_version !== $live->version) <span class="badge warn">live v{{ $live->version }}</span>@endif</td>
+<td>@foreach($s->terminals as $t)<div>{{ $t->code }} <span class="muted">{{ $t->last_seen_at?->diffForHumans() }}{{ $t->pending_events ? ' · '.$t->pending_events.' queued' : '' }}</span></div>@endforeach</td>
+<td>{{ $s->token_hint ? '…'.$s->token_hint : 'none' }}</td>
+<td class="right" style="white-space:nowrap">@if(auth()->user()->allows('sites.manage'))<a class="btn sm" href="{{ route('sites.edit', $s) }}">Edit</a> <form class="inline" method="post" action="{{ route('sites.rotate', $s) }}" onsubmit="return confirm('Issue a new token? The POS stops syncing until it is updated.')">@csrf<button class="btn sm">New token</button></form> <form class="inline" method="post" action="{{ route('sites.activation', $s) }}">@csrf<button class="btn sm">Sync code</button></form>@endif</td></tr>@endforeach</table></div>
+@endsection

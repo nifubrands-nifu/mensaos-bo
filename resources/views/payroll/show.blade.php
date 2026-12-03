@@ -1,0 +1,46 @@
+@extends('layouts.app')
+@section('title', $run->number)
+@section('content')
+@php $m = fn($c) => number_format($c/100, 2); $cur = $run->currency; @endphp
+<h1>{{ $run->number }} <span class="muted">· {{ $run->period_start->format('F Y') }} · {{ ucfirst($run->status) }}</span></h1>
+@if(session('ok'))<p class="ok">{{ session('ok') }}</p>@endif
+@if($errors->has('form'))<p class="err">{{ $errors->first('form') }}</p>@endif
+@if($run->status_reason)<p class="muted">Reason: {{ $run->status_reason }}</p>@endif
+@if($run->issues)<div class="card"><h3 style="margin-top:0">To resolve before approval</h3><ul>@foreach($run->issues as $i)<li>{{ $i }}</li>@endforeach</ul></div>@endif
+<div class="card"><div class="row" style="gap:24px;flex-wrap:wrap"><div><span class="muted">Payslips</span><br><b>{{ $run->payslip_count }}</b></div><div><span class="muted">Gross</span><br><b>{{ $cur }} {{ $m($run->gross_cents) }}</b></div><div><span class="muted">Net pay</span><br><b>{{ $cur }} {{ $m($run->net_cents) }}</b></div><div><span class="muted">Employer cost</span><br><b>{{ $cur }} {{ $m($run->employer_cost_cents) }}</b></div></div>
+<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px">
+@if($canManage && in_array($run->status, ['draft','calculated']))<form method="post" action="{{ route('payroll.calculate', $run) }}">@csrf<button class="btn primary">{{ $run->status === 'draft' ? 'Calculate' : 'Calculate again' }}</button></form>@endif
+@if($canApprove && $run->status === 'calculated')<form method="post" action="{{ route('payroll.act', [$run, 'approve']) }}">@csrf<button class="btn primary" @disabled($run->issues)>Approve</button></form>@endif
+@if(in_array($run->status, ['approved','paid']))<a class="btn" href="{{ route('payroll.register', $run) }}">Payroll register (CSV)</a>@endif
+@if($canManage && in_array($run->status, ['approved','paid']))<form method="post" action="{{ route('payroll.send', $run) }}">@csrf<button class="btn">Email payslips</button></form><form method="post" action="{{ route('payroll.send', $run) }}" onsubmit="return confirm('Send every payslip again, including ones already sent?')">@csrf<input type="hidden" name="resend" value="1"><button class="btn">Email all again</button></form>@endif</div></div>
+@if($canPay && $run->status === 'approved')
+<form method="post" action="{{ route('payroll.act', [$run, 'pay']) }}" class="card" style="max-width:640px">@csrf<h3 style="margin-top:0">Mark paid</h3>
+<div class="row" style="gap:12px;align-items:end;flex-wrap:wrap"><div><label>Pay from</label><select name="account" required><option value="">Choose…</option>@foreach($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }} ({{ $a->currency }} {{ $m($a->balanceCents()) }})</option>@endforeach</select></div>
+<div><label>Reference</label><input type="text" name="reference" maxlength="80"></div><div><button class="btn primary">Post payment of {{ $cur }} {{ $m($run->net_cents) }}</button></div></div></form>@endif
+@if(in_array($run->status, ['draft','calculated']) || $canApprove)
+<div class="row" style="gap:12px;flex-wrap:wrap">
+@if($canManage && in_array($run->status, ['draft','calculated']))<form method="post" action="{{ route('payroll.act', [$run, 'cancel']) }}" class="card">@csrf<label>Cancel this run</label><input type="text" name="reason" placeholder="Reason" required><button class="btn">Cancel run</button></form>@endif
+@if($canPay && in_array($run->status, ['approved','paid']))<form method="post" action="{{ route('payroll.act', [$run, 'void']) }}" class="card" onsubmit="return confirm('Void this run{{ $run->status === 'paid' ? ' and reverse the payment' : '' }}?')">@csrf<label>Void this run</label><input type="text" name="reason" placeholder="Reason" required><button class="btn">Void{{ $run->status === 'paid' ? ' and reverse payment' : '' }}</button></form>@endif</div>@endif
+<div class="card"><h3 style="margin-top:0">Payslips</h3><table><thead><tr><th>Payslip</th><th>Employee</th><th class="n">Gross</th><th class="n">PAYE</th><th class="n">NSSF</th><th class="n">SHIF</th><th class="n">Housing</th><th class="n">Net</th><th>Email</th></tr></thead><tbody>
+@foreach($slips as $s)<tr><td><a href="{{ route('payroll.slip', $s) }}">{{ $s->number }}</a></td><td>{{ $s->snapshot['employee']['name'] }}</td><td class="n">{{ $m($s->gross_cents) }}</td><td class="n">{{ $m($s->paye_cents) }}</td><td class="n">{{ $m($s->nssf_employee_cents) }}</td><td class="n">{{ $m($s->shif_cents) }}</td><td class="n">{{ $m($s->housing_employee_cents) }}</td><td class="n">{{ $m($s->net_cents) }}</td>
+<td>{{ str_replace('_', ' ', $s->email_status) }}@if($s->email_error) <span class="muted" title="{{ $s->email_error }}">⚠</span>@endif
+@if($canManage && in_array($run->status, ['approved','paid']) && $s->email_status !== 'no_email')<form method="post" action="{{ route('payroll.send', $run) }}" style="display:inline">@csrf<input type="hidden" name="payslip" value="{{ $s->id }}"><input type="hidden" name="resend" value="1"><button class="btn small">{{ $s->email_status === 'sent' ? 'Resend' : 'Send' }}</button></form>@endif</td></tr>@endforeach</tbody></table>
+@if($slips->isEmpty())<p class="muted">Nothing calculated yet.</p>@endif</div>
+<div class="card"><h3 style="margin-top:0">To remit</h3><table><thead><tr><th></th><th class="n">Deducted from staff</th><th class="n">Employer share</th><th class="n">Total</th></tr></thead><tbody>
+@foreach($summary as $k => $v)<tr><td>{{ $k }}</td><td class="n">{{ $m($v['employee']) }}</td><td class="n">{{ $m($v['employer']) }}</td><td class="n">{{ $m($v['employee'] + $v['employer']) }}</td></tr>@endforeach</tbody></table></div>
+@if($canManage && in_array($run->status, ['draft','calculated']))
+<form method="post" action="{{ route('payroll.adjust', $run) }}" class="card">@csrf<h3 style="margin-top:0">One-off adjustment</h3>
+<div class="row" style="gap:12px;align-items:end;flex-wrap:wrap"><div><label>Employee</label><select name="employee_id" required>@foreach($employees as $e)<option value="{{ $e->id }}">{{ $e->display_name }}</option>@endforeach</select></div>
+<div><label>Type</label><select name="kind"><option value="earning">Earning (bonus, arrears)</option><option value="deduction">Deduction (advance, loan)</option></select></div>
+<div><label>Label</label><input type="text" name="label" maxlength="80" required></div><div><label>Amount</label><input type="number" name="amount" step="0.01" min="0.01" required></div>
+<div><label><input type="checkbox" name="taxable" value="1" checked> Taxable</label></div><div style="flex:1;min-width:200px"><label>Reason</label><input type="text" name="reason" maxlength="255" required></div><div><button class="btn">Add</button></div></div></form>
+@endif
+@if($charges->isNotEmpty() || $deductions->isNotEmpty())<div class="card"><h3 style="margin-top:0">Staff charges</h3>
+<p class="muted" style="margin-top:0">What staff owe the business (till shortages, bills put on them). Take them from pay here; they show on the payslip as a deduction and count as paid back when the run is approved.</p>
+@if($deductions->isNotEmpty())<table><thead><tr><th>Employee</th><th>Charge</th><th class="n">Taking</th><th></th><th></th></tr></thead><tbody>@foreach($deductions as $d)<tr><td>{{ $names[$d->employee_id] ?? '' }}</td><td>#{{ $d->staff_charge_id }}</td><td class="n">{{ $m($d->amount_cents) }}</td><td>{{ $d->status === 'recovered' ? 'Recovered' : 'Planned' }}</td><td>@if($canManage && $d->status === 'planned' && in_array($run->status, ['draft','calculated']))<form method="post" action="{{ route('payroll.charge.undo', $d->id) }}">@csrf<button class="btn small">Undo</button></form>@endif</td></tr>@endforeach</tbody></table>@endif
+@if($canManage && in_array($run->status, ['draft','calculated']) && $charges->isNotEmpty())<form method="post" action="{{ route('payroll.charge.deduct', $run) }}" class="row" style="gap:12px;align-items:end;flex-wrap:wrap;margin-top:10px">@csrf
+<div><label>Charge</label><select name="charge_id">@foreach($charges as $c)<option value="{{ $c->id }}">{{ $names[$c->employee_id] ?? '' }}: {{ $c->reason ? mb_substr($c->reason, 0, 50) : 'Charge #'.$c->id }} ({{ $m(\App\Services\StaffChargeService::free($c)) }} free)</option>@endforeach</select></div>
+<div><label>Amount (blank = all)</label><input type="number" name="amount" step="0.01" min="0.01"></div><div><button class="btn">Deduct from this run</button></div></form>@endif</div>@endif
+@if($adjustments->isNotEmpty())<div class="card"><h3 style="margin-top:0">Adjustments in this run</h3><table><tbody>@foreach($adjustments as $a)<tr><td>{{ $names[$a->employee_id] ?? '' }}</td><td>{{ $a->label }}</td><td>{{ ucfirst($a->kind) }}</td><td class="n">{{ $m($a->amount_cents) }}</td><td>{{ $a->reason }}</td><td>@if($canManage && in_array($run->status, ['draft','calculated']))<form method="post" action="{{ route('payroll.adjust.remove', $a) }}">@csrf<button class="btn small">Remove</button></form>@endif</td></tr>@endforeach</tbody></table></div>@endif
+<div class="card"><h3 style="margin-top:0">History</h3><table><tbody>@foreach($history as $h)<tr><td>{{ $h->created_at }}</td><td>{{ $h->action }}</td><td>{{ $h->reason }}</td></tr>@endforeach</tbody></table></div>
+@endsection

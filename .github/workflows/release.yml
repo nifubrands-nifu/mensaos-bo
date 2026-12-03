@@ -1,0 +1,42 @@
+# Builds one immutable Back Office artifact per tag. The Admin portal imports and
+# verifies it; customer servers never run composer or npm.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: 'mbstring, pdo_mysql, pdo_sqlite, bcmath, gd, zip, intl' }
+      - run: composer install --no-interaction --prefer-dist
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: 'mbstring, pdo_mysql, bcmath, gd, zip, intl' }
+      - name: Build
+        run: |
+          composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
+          if [ -f package.json ]; then npm ci && npm run build; fi
+      - name: Package and manifest
+        run: |
+          TAG="${GITHUB_REF_NAME}"; VERSION="${TAG#v}"; NAME="mentor-backoffice-${VERSION}"
+          mkdir -p dist
+          zip -qr "dist/${NAME}.zip" . -x ".git/*" ".github/*" "node_modules/*" "tests/*" ".env" "storage/logs/*" "dist/*"
+          (cd dist && sha256sum "${NAME}.zip" | awk '{print $1"  "$2}' > "${NAME}.zip.sha256")
+          SHA=$(cut -d' ' -f1 "dist/${NAME}.zip.sha256")
+          LOCK=$(sha256sum composer.lock | cut -d' ' -f1)
+          jq -n --arg t "$TAG" --arg v "$VERSION" --arg c "$GITHUB_SHA" --arg a "${NAME}.zip" --arg s "$SHA" --arg l "$LOCK" --arg p "8.3" \
+            '{application_type:"backoffice",tag:$t,version:$v,commit_sha:$c,artifact:$a,sha256:$s,lockfile_hash:$l,php_minimum:$p,built_at:(now|todate)}' > dist/manifest.json
+      - name: Publish release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create "${GITHUB_REF_NAME}" dist/* --title "${GITHUB_REF_NAME}" --generate-notes

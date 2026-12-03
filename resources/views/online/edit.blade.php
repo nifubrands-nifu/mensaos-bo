@@ -1,0 +1,64 @@
+@extends('layouts.app')
+@section('title', $w ? $w->name : 'Add website')
+@section('content')
+<h1>{{ $w ? $w->name : 'Add a website' }}</h1>
+<p class="sub"><a href="{{ route('online.index') }}">← Websites</a> @if($w)· <a href="{{ $w->url() }}" target="_blank" rel="noopener">{{ $w->url() }}</a> · <a href="{{ route('online.qr', $w) }}">QR codes</a>@endif</p>
+@if(session('ok'))<p class="ok">{{ session('ok') }}</p>@endif
+@if($errors->any())<p class="err" role="alert">{{ $errors->first() }}</p>@endif
+@php($tabs = ['main' => 'Main', 'design' => 'Design', 'marketing' => 'Marketing & SEO', 'payments' => 'Orders & payments', 'hours' => 'Opening hours', 'dine' => 'Dine-in'])
+@if($w)<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">@foreach($tabs as $k => $l)@if($k !== 'dine' || $w->mode === 'dine_in')@if(! in_array($k, ['payments', 'hours']) || $w->mode !== 'qr_menu')<a class="btn sm {{ $tab === $k ? 'primary' : '' }}" href="{{ route('online.edit', [$w, 'tab' => $k]) }}">{{ $l }}</a>@endif @endif @endforeach</div>@endif
+@php($t = $w ? $tab : 'main')
+@php($d = $w?->design ?? [])
+@php($m = $w?->marketing ?? [])
+<form class="card" method="post" action="{{ $w ? route('online.update', $w) : route('online.store') }}" style="max-width:720px">@csrf<input type="hidden" name="tab" value="{{ $t }}">
+@if($t === 'main')
+<label>Name</label><input name="name" value="{{ old('name', $w?->name) }}" required maxlength="100">
+<label>Address of the website</label><div style="display:flex;align-items:center;gap:6px"><span class="muted">{{ url('/w') }}/</span><input name="slug" value="{{ old('slug', $w?->slug) }}" required pattern="[a-z0-9](?:[a-z0-9-]*[a-z0-9])?" placeholder="my-restaurant"></div>
+<p class="muted">Lower-case letters, digits and hyphens. This is the link on the QR code.</p>
+<label>Mode</label><select name="mode">@foreach(\App\Models\Website::MODES as $k => $l)<option value="{{ $k }}" @selected(old('mode', $w?->mode ?? 'qr_menu') === $k)>{{ $l }}</option>@endforeach</select>
+<p class="muted">QR menu: guests browse and tell the waiter. Delivery / Collection: guests order and pay online or on delivery. Dine-in: guests order from the table; each table has its own QR code.</p>
+<label>Outlet</label><select name="site_id">@foreach($sites as $s)<option value="{{ $s->id }}" @selected((int) old('site_id', $w?->site_id) === $s->id)>{{ $s->name }}</option>@endforeach</select>
+<label>Menu</label><select name="menu_id"><option value="">Auto-generate: everything the outlet sells</option>@foreach($menus as $mn)<option value="{{ $mn->id }}" @selected((int) old('menu_id', $w?->menu_id) === $mn->id)>{{ $mn->name }}</option>@endforeach</select>
+<p class="muted">Prices come from the outlet's price lists; an item with no price, or switched off at the outlet (Site menu), is not shown. <a href="{{ route('online.menu.create') }}">Make a web menu</a>.@if($w) Showing {{ $preview }} item(s) now.@endif</p>
+<label>Own domain (optional)</label><input name="domain" value="{{ old('domain', $w?->domain) }}" placeholder="menu.myrestaurant.com"><p class="muted">Point the domain at this Back Office. It is only shown on the QR page as the address to print.</p>
+@if($w)<label class="check"><input type="checkbox" name="is_active" value="1" @checked($w->is_active)> Website is on</label>@endif
+@elseif($t === 'design')
+@php($dd = \App\Services\GuestBrandService::clean($d))
+@include('partials.guest_design_fields', ['d' => $dd, 'field' => 'design', 'withLayout' => true])
+<p class="muted">Save, then add the logo, cover and gallery photos in the Pictures box below.</p>
+@elseif($t === 'marketing')
+<label>Page title (search results)</label><input name="marketing[title]" value="{{ old('marketing.title', $m['title'] ?? '') }}" maxlength="70">
+<label>Description (search results)</label><input name="marketing[description]" value="{{ old('marketing.description', $m['description'] ?? '') }}" maxlength="160">
+@foreach(['facebook' => 'Facebook', 'instagram' => 'Instagram', 'x' => 'X', 'tiktok' => 'TikTok'] as $k => $l)<label>{{ $l }} link</label><input type="url" name="marketing[{{ $k }}]" value="{{ old('marketing.'.$k, $m[$k] ?? '') }}" placeholder="https://">@endforeach
+@elseif($t === 'payments')
+@php($ru = \App\Services\OnlineOrderService::rules($w))
+<input type="hidden" name="rules_accepting" value="0"><input type="hidden" name="rules_delivery" value="0"><input type="hidden" name="rules_pickup" value="0"><input type="hidden" name="rules_auto_settle" value="0"><input type="hidden" name="rules_etims" value="0">
+<label class="check"><input type="checkbox" name="rules_accepting" value="1" @checked($ru['accepting'])> Taking orders right now (switch off when the kitchen is overwhelmed)</label>
+@if($w->mode === 'delivery')<label class="check"><input type="checkbox" name="rules_delivery" value="1" @checked($ru['delivery'])> Offer delivery <span class="muted">(zones and fees: <a href="{{ route('online.zones') }}">Delivery zones</a>)</span></label>
+<label class="check"><input type="checkbox" name="rules_pickup" value="1" @checked($ru['pickup'])> Offer collection</label>@endif
+<div class="row"><div><label>Minimum order</label><input name="rules[min_order]" type="number" step="0.01" min="0" value="{{ old('rules.min_order', $ru['min_order']) }}"></div><div><label>Ready in (minutes, delivery and collection)</label><input name="rules[lead_minutes]" type="number" min="0" max="480" value="{{ old('rules.lead_minutes', $ru['lead_minutes']) }}"></div></div>
+<label>Payment methods guests can choose</label>
+@foreach(\App\Models\Website::PAYMENTS as $k => $l)<label class="check"><input type="checkbox" name="payments[]" value="{{ $k }}" @checked(in_array($k, old('payments', $w->payments ?? ['cash'])))> {{ $l }}</label>@endforeach
+<p class="muted">M-Pesa and card use the keys saved under Finances &gt; M-Pesa and Pesapal; a method without keys is hidden from guests. Cash and card-on-delivery orders go to the till at once; online payments wait until the money is confirmed.</p>
+<label>When the till receives a paid order</label>
+<label class="check"><input type="checkbox" name="rules_auto_settle" value="1" @checked($ru['auto_settle'])> Settle it on the till automatically (M-Pesa and card payments confirmed online are recorded as the payment, so nobody has to take the money again)</label>
+<label class="check"><input type="checkbox" name="rules_etims" value="1" @checked($ru['etims'])> Issue a KRA eTIMS receipt for these orders <span class="muted">(needs the eTIMS plugin active on the till; when switched off, online orders are not reported to eTIMS)</span></label>
+<p class="muted">Cash and card-on-delivery orders are settled by the cashier or driver as usual; the eTIMS receipt is issued when they are.</p>
+<p class="muted">Delivery fee: set it per zone (flat, free above an amount, or by order amount) under <a href="{{ route('config.index', 'delivery_zone') }}">Delivery zones</a>; it is added to the order.</p>
+@elseif($t === 'hours')
+@php($ru = \App\Services\OnlineOrderService::rules($w))
+<p class="muted">The hours this outlet takes website orders, in its own time zone ({{ $w->site->timezone ?: 'UTC' }}). They have nothing to do with till shifts: guests pay online and the order reaches the till whether or not a cashier is on a shift. Leave every day empty to take orders whenever the website is switched on. Once any day has hours, a day left empty is closed. A closing time earlier than the opening time runs past midnight.</p>
+@foreach(\App\Services\OnlineOrderService::DAYS as $n => $day)<div class="row" style="align-items:end"><div><label>{{ $day }}: opens</label><input type="time" name="hours[{{ $n }}][open]" value="{{ old("hours.$n.open", $ru['hours'][$n]['open'] ?? '') }}"></div><div><label>closes</label><input type="time" name="hours[{{ $n }}][close]" value="{{ old("hours.$n.close", $ru['hours'][$n]['close'] ?? '') }}"></div></div>@endforeach
+<label>Stop taking orders this many minutes before closing</label><input type="number" name="last_order_minutes" min="0" max="240" value="{{ old('last_order_minutes', $ru['last_order_minutes']) }}" style="max-width:160px">
+@elseif($t === 'dine')
+<p class="muted">Guests scan the QR code on their table and the table is added to the order automatically. The <b>general QR code</b> has no table: the guest types their name and table number and the till opens a tab for them. Print the codes from <a href="{{ route('online.qr', $w) }}">QR codes</a>.</p>
+<label>QR image size: <span id="sz">{{ old('qr_size', $w->qr_size) }}</span> px</label><input type="range" name="qr_size" min="64" max="512" step="16" value="{{ old('qr_size', $w->qr_size) }}" oninput="document.getElementById('sz').textContent=this.value">
+<label>What to ask the guest at checkout</label>
+@foreach(\App\Models\Website::FIELDS as $k => $l)<label class="check"><input type="checkbox" name="user_fields[]" value="{{ $k }}" @checked(in_array($k, old('user_fields', $w->user_fields ?? [])))> {{ $l }}</label>@endforeach
+<p class="muted">Keep it short: a dine-in guest needs far less than a delivery guest. Delivery and collection always ask for name and phone.</p>
+@endif
+@if($canEdit)<p class="mt"><button class="btn primary">Save</button> <a class="btn" href="{{ route('online.index') }}">Cancel</a></p>@endif
+</form>
+@if($w && $t === 'design')@include('partials.guest_pictures', ['pics' => \App\Services\GuestBrandService::images('website', $w->id), 'uploadUrl' => route('online.brand.upload', $w), 'removeUrl' => fn ($id) => route('online.brand.remove', [$w, $id]), 'imgUrl' => fn ($i) => route('web.brandimg', [$w->slug, $i->sha1])])@endif
+@if($w && $canEdit && $t === 'main')<form method="post" action="{{ route('online.delete', $w) }}" onsubmit="return confirm('Switch this website off?')" style="margin-top:10px">@csrf<button class="btn sm">Switch off</button></form>@endif
+@endsection

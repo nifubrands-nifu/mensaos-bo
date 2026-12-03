@@ -1,0 +1,393 @@
+<?php
+
+/*
+| Sale Manager configuration entities. All live in `config_entries` (entity, code, name, data JSON, site scope, active flag,
+| effective window) and are validated against the fields declared here. Nothing is ever deleted: a type that sales refer to is
+| retired (switched off), and a published package is immutable.
+|
+| field types: text, number (decimal), int, bool, select (options), code, color (#rrggbb), image (a picture; stored by hash in menu_images)
+| `scope` => true  the entity can be limited to chosen sites (empty = every site)
+*/
+return [
+    'payment_type' => [
+        'label' => 'Payment types', 'singular' => 'payment type', 'scope' => true,
+        'help' => 'Tenders the POS offers at the payment window. Give the POS plugin id when a plugin handles the money (cash, mpesa-daraja, pesapal…). Leave it blank for a tender the cashier records by hand (card slip, voucher, bank transfer): it appears on the POS automatically, with a reference field. Once any payment type is defined here, the POS offers only the types listed.',
+        'fields' => [
+            'family' => ['label' => 'Tender family', 'type' => 'select', 'options' => ['cash' => 'Cash', 'card' => 'Card', 'mobile_money' => 'Mobile money', 'voucher' => 'Voucher', 'account' => 'Account / room charge', 'other' => 'Other'], 'required' => true],
+            'plugin_id' => ['label' => 'POS plugin id (blank = recorded by hand)', 'type' => 'text', 'required' => false],
+            'gives_change' => ['label' => 'Gives change', 'type' => 'bool'],
+            'requires_reference' => ['label' => 'Needs a reference', 'type' => 'bool'],
+            'settlement_group' => ['label' => 'Settlement group', 'type' => 'text'],
+        ],
+    ],
+    'movement_type' => [
+        'label' => 'Deposit & withdrawal types', 'singular' => 'cash movement type', 'scope' => true,
+        'help' => 'Opening float, paid in/out, cash drop, safe transfer, petty cash. Cash movements affect expected cash but are not sales.',
+        'fields' => [
+            'direction' => ['label' => 'Direction', 'type' => 'select', 'options' => ['in' => 'Cash in (deposit)', 'out' => 'Cash out (withdrawal)'], 'required' => true],
+            'requires_reason' => ['label' => 'Needs a reason', 'type' => 'bool'],
+            'requires_approval' => ['label' => 'Needs manager approval', 'type' => 'bool'],
+            'requires_reference' => ['label' => 'Needs a reference', 'type' => 'bool'],
+        ],
+    ],
+    'order_type' => [
+        'label' => 'Order types', 'singular' => 'order type', 'scope' => true,
+        'help' => 'Dine-in, takeaway, delivery, bar tab, banquet… with the rules that go with them. The POS applies the price category, the service fee switch and the customer rule. Several order types may share a POS type; the first by code is used (delivery orders use a Delivery one).',
+        'fields' => [
+            'pos_type' => ['label' => 'POS order type', 'type' => 'select', 'options' => ['table' => 'Table', 'tab' => 'Tab', 'quick_service' => 'Quick service', 'takeout' => 'Take-out', 'delivery' => 'Delivery'], 'required' => true],
+            'price_category' => ['label' => 'Starts on price category (code, blank = none)', 'type' => 'code'],
+            'service_fee' => ['label' => 'Service fee applies', 'type' => 'bool'],
+            'requires_customer' => ['label' => 'Needs a customer name or phone', 'type' => 'bool'],
+            'requires_table' => ['label' => 'Needs a table (not enforced by the POS yet)', 'type' => 'bool'],
+        ],
+    ],
+    'kitchen_setting' => [
+        'label' => 'Kitchen display rules', 'singular' => 'kitchen rule set', 'scope' => true,
+        'help' => 'How the kitchen runs. Chefs prepare each meal: an item starts "Preparing" when a chef is put on it and becomes "Ready" when the kitchen bumps it. Then either a dispatch screen (a second kitchen display, opened as "Dispatch screen") serves it, or it serves itself after a delay. One active rule set per site.',
+        'fields' => [
+            'serve_mode' => ['label' => 'After the kitchen bumps an item', 'type' => 'select', 'options' => ['auto' => 'It becomes Served by itself after the delay below', 'dispatch' => 'It waits as Ready until the dispatch screen serves it'], 'required' => true],
+            'auto_serve_seconds' => ['label' => 'Auto-serve delay in seconds (0 = at once; used by "by itself")', 'type' => 'int', 'min' => 0, 'max' => 3600],
+            'require_chef' => ['label' => 'A chef must be on an item before it starts or is bumped', 'type' => 'bool'],
+            'display_hold_seconds' => ['label' => 'Keep a finished collection/delivery order on the customer display for (seconds)', 'type' => 'int', 'min' => 0, 'max' => 3600],
+        ],
+    ],
+    'service_setting' => [
+        'label' => 'Service rules', 'singular' => 'service rule set', 'scope' => true,
+        'help' => 'How tables are served at a site. Courses are OFF by default: Send then sends every new item straight to the kitchen. Switch courses on only for sites that serve in courses (starters, mains, desserts); each guest\'s courses are then fired on their own. "Ask for guests" makes the POS ask how many guests are sitting down as soon as a free table is picked. Keep one active rule set per site.',
+        'fields' => [
+            'use_courses' => ['label' => 'Serve in courses (items wait until their course is fired)', 'type' => 'bool'],
+            'ask_guests' => ['label' => 'Ask how many guests when a table is opened', 'type' => 'bool'],
+        ],
+    ],
+    'display_step' => [
+        'label' => 'Customer display steps', 'singular' => 'display step', 'scope' => true,
+        'help' => 'The steps a collection or delivery order shows on the customer display, in order (for example Received, Preparing, Packaging, Ready). Triggers: Received = sent to the kitchen; Preparing = a chef has started; Ready = every item is ready; By hand = staff confirm it on the dispatch screen (packaging, out for delivery). Steps run strictly in order. With none defined the display shows Received, Preparing, Ready. The customer display is for collection and delivery orders only.',
+        'fields' => [
+            'position' => ['label' => 'Order (1 first)', 'type' => 'int', 'required' => true, 'min' => 1, 'max' => 99],
+            'trigger' => ['label' => 'Reached when', 'type' => 'select', 'options' => ['received' => 'The order is sent to the kitchen', 'preparing' => 'A chef starts on an item', 'ready' => 'Every item is ready', 'manual' => 'Staff confirm it on the dispatch screen'], 'required' => true],
+            'applies_to' => ['label' => 'Shown for', 'type' => 'select', 'options' => ['both' => 'Collection and delivery', 'collection' => 'Collection only', 'delivery' => 'Delivery only', 'quick' => 'Quick service only', 'all' => 'Collection, delivery and quick service'], 'required' => true],
+        ],
+    ],
+    'void_reason' => [
+        'label' => 'Void & deletion reasons', 'singular' => 'reason', 'scope' => false,
+        'help' => 'Why an item or order is deleted. "Delete" never erases history: the POS keeps the record and the reason.',
+        'fields' => [
+            'requires_comment' => ['label' => 'Needs a comment', 'type' => 'bool'],
+            'writes_off_stock' => ['label' => 'Counts as waste when already sent', 'type' => 'bool'],
+            'allow_house' => ['label' => 'House may bear the cost', 'type' => 'bool'],
+            'allow_waiter' => ['label' => 'Waiter may bear the cost', 'type' => 'bool'],
+            'allow_employee' => ['label' => 'Another employee may bear the cost', 'type' => 'bool'],
+        ],
+    ],
+    'shelf_item' => [
+        'label' => 'Shelf-life dishes', 'singular' => 'shelf-life dish', 'scope' => true,
+        'help' => 'Dishes cooked in batches whose freshness is tracked. The code is the item SKU. The KDS storage control screen shows one button per dish with a countdown to the end of its storage life; the POS shows cashiers how many unexpired portions are left when that is switched on in Storage control rules.',
+        'fields' => [
+            'short_name' => ['label' => 'Short kitchen name on the button', 'type' => 'text'],
+            'shelf_life_minutes' => ['label' => 'Storage life in minutes', 'type' => 'int', 'required' => true, 'min' => 1, 'max' => 10080],
+            'position' => ['label' => 'Position on the screen (1 = first)', 'type' => 'int', 'min' => 1, 'max' => 500],
+        ],
+    ],
+    'shelf_setting' => [
+        'label' => 'Storage control rules', 'singular' => 'storage control rule set', 'scope' => true,
+        'help' => 'How the storage control screen behaves. One active rule set per site (the first by code wins).',
+        'fields' => [
+            'columns' => ['label' => 'Columns of dish buttons on the screen', 'type' => 'int', 'required' => true, 'min' => 1, 'max' => 8],
+            'writeoff_account' => ['label' => 'Write-off account for expired dishes', 'type' => 'text'],
+            'show_stock_to_cashier' => ['label' => 'Show cashiers how many portions can be sold from the counter', 'type' => 'bool'],
+            'edit_window_minutes' => ['label' => 'Minutes in which the last cook or write-off can still be corrected', 'type' => 'int', 'min' => 1, 'max' => 120],
+            'risky_after_minutes' => ['label' => 'A correction later than this many minutes after the cook is reported as risky', 'type' => 'int', 'min' => 1, 'max' => 120],
+        ],
+    ],
+    'delivery_zone' => [
+        'label' => 'Delivery zones', 'singular' => 'delivery zone', 'scope' => true,
+        'help' => 'Where the outlet delivers and what it charges. The POS matches an address to a zone by its district or area name (the names listed below), snapshots the fee on the order, and blocks dispatch outside every zone unless a manager approves. Fees are charged as the delivery item set in Delivery rules.',
+        'fields' => [
+            'areas' => ['label' => 'Districts / areas served (comma separated; the POS matches the address district to these)', 'type' => 'text', 'required' => true],
+            'fee' => ['label' => 'Delivery fee', 'type' => 'number', 'required' => true, 'min' => 0],
+            'free_over' => ['label' => 'Free delivery when the order is at least (blank = never)', 'type' => 'number', 'min' => 0],
+            'min_order' => ['label' => 'Minimum order value (blank = none)', 'type' => 'number', 'min' => 0],
+            'lead_minutes' => ['label' => 'Travel and preparation lead time in minutes (when the kitchen starts before the promised time)', 'type' => 'int', 'min' => 0, 'max' => 480],
+            'peak_from' => ['label' => 'Peak surcharge from (HH:MM, blank = none)', 'type' => 'text'],
+            'peak_to' => ['label' => 'Peak surcharge until (HH:MM)', 'type' => 'text'],
+            'peak_extra' => ['label' => 'Peak surcharge amount', 'type' => 'number', 'min' => 0],
+            'shape' => ['label' => 'Website: how the website decides an address is in this zone', 'type' => 'select', 'options' => ['district' => 'By district name (the list above)', 'radius' => 'Radius around the outlet', 'polygon' => 'Area drawn on the map'], 'help' => 'The website asks the guest to pin the delivery point on a map. Radius needs the outlet coordinates (Sites). The POS keeps matching by district, so keep the district list filled in for every zone.'],
+            'radius_m' => ['label' => 'Radius in metres (radius zones)', 'type' => 'int', 'min' => 50, 'max' => 100000],
+            'polygon' => ['label' => 'Area corners as latitude,longitude lines (area zones; click the map on the zone page, or paste the corners one per line)', 'type' => 'textarea', 'rows' => 6],
+            'priority' => ['label' => 'Priority when zones overlap (lowest first)', 'type' => 'int', 'min' => 0, 'max' => 999],
+            'fee_tiers' => ['label' => 'Fee by order amount (optional, one per line: "order amount from | fee"; replaces the single fee above for the website)', 'type' => 'textarea', 'rows' => 4, 'placeholder' => "0 | 300\n2000 | 150\n5000 | 0"],
+        ],
+    ],
+    'delivery_setting' => [
+        'label' => 'Delivery rules', 'singular' => 'delivery rule set', 'scope' => true,
+        'help' => 'How delivery and pickup run at the outlet. One active rule set per site (the first by code wins). New orders use the current rules; an order keeps the fee, lead time and payment policy it was taken with.',
+        'fields' => [
+            'prep_mode' => ['label' => 'Kitchen starts', 'type' => 'select', 'options' => ['manual' => 'When staff press Make', 'auto' => 'By itself, at promised time minus the lead time']],
+            'default_lead_minutes' => ['label' => 'Default lead time in minutes (when a zone sets none)', 'type' => 'int', 'min' => 0, 'max' => 480],
+            'default_promise_minutes' => ['label' => 'Promise ASAP orders in (minutes)', 'type' => 'int', 'min' => 5, 'max' => 480],
+            'packing_enabled' => ['label' => 'Packing step before dispatch', 'type' => 'bool'],
+            'payment_policy' => ['label' => 'When the customer pays', 'type' => 'select', 'options' => ['at_dispatch' => 'Before the driver leaves', 'on_return' => 'When the driver is back (cash on delivery)']],
+            'guest_policy' => ['label' => 'Orders without a customer record', 'type' => 'select', 'options' => ['pickup_only' => 'Allowed for pickup only', 'allowed' => 'Allowed for delivery and pickup', 'never' => 'Never: a name and phone are always needed']],
+            'out_of_area' => ['label' => 'Address outside every zone', 'type' => 'select', 'options' => ['block' => 'Block dispatch (a manager may approve)', 'allow' => 'Allow, with no zone fee']],
+            'require_shift' => ['label' => 'A driver must be clocked in', 'type' => 'bool'],
+            'driver_max_open' => ['label' => 'Most open deliveries per driver (0 = no limit)', 'type' => 'int', 'min' => 0, 'max' => 50],
+            'return_minutes' => ['label' => 'Expected driver return, minutes after delivery', 'type' => 'int', 'min' => 5, 'max' => 480],
+            'require_proof' => ['label' => 'Proof of delivery needed to close', 'type' => 'bool'],
+            'close_while_out' => ['label' => 'Allow closing an order that is still out for delivery', 'type' => 'bool'],
+            'fee_item_code' => ['label' => 'Menu item charged as the delivery fee (item SKU; blank = fee is shown but not charged)', 'type' => 'text'],
+            'workload_minutes' => ['label' => 'Kitchen workload grid interval in minutes', 'type' => 'int', 'min' => 5, 'max' => 60],
+            'show_workload' => ['label' => 'Show the kitchen workload before taking an order', 'type' => 'bool'],
+            'late_return_alert' => ['label' => 'Tell managers when a driver is this many minutes late back (0 = off)', 'type' => 'int', 'min' => 0, 'max' => 240],
+        ],
+    ],
+    'delivery_reason' => [
+        'label' => 'Delivery reasons', 'singular' => 'delivery reason', 'scope' => false,
+        'help' => 'Why a delivery is cancelled, recalled or failed ("Cancellation"), and what happened to prepared food ("Food write-off"). The two are kept apart on purpose: one explains the order, the other explains the food.',
+        'fields' => [
+            'kind' => ['label' => 'Used for', 'type' => 'select', 'options' => ['cancel' => 'Cancellation / failed delivery', 'writeoff' => 'Food write-off'], 'required' => true],
+            'requires_comment' => ['label' => 'Needs a comment', 'type' => 'bool'],
+        ],
+    ],
+    'currency' => [
+        'label' => 'Currencies', 'singular' => 'currency', 'scope' => false,
+        'help' => 'Code (ISO where it exists), symbol and minor-unit precision. Exactly one active currency is the base currency the POS sells in.',
+        'fields' => [
+            'symbol' => ['label' => 'Symbol', 'type' => 'text', 'required' => true],
+            'minor_units' => ['label' => 'Decimal places', 'type' => 'int', 'required' => true, 'min' => 0, 'max' => 4],
+            'is_base' => ['label' => 'Base currency', 'type' => 'bool'],
+        ],
+    ],
+    'exchange_rate' => [
+        'label' => 'Exchange rates', 'singular' => 'exchange rate', 'scope' => false, 'auto_code' => true,
+        'help' => 'A rate holds from its effective time until a newer one. The POS snapshots the rate on each sale, so later rates never change old receipts.',
+        'fields' => [
+            'base' => ['label' => 'From currency (code)', 'type' => 'code', 'required' => true],
+            'quote' => ['label' => 'To currency (code)', 'type' => 'code', 'required' => true],
+            'rate' => ['label' => 'Rate (1 base = … quote)', 'type' => 'number', 'required' => true, 'min' => 0.000001],
+            'kind' => ['label' => 'Kind', 'type' => 'select', 'options' => ['reference' => 'Reference', 'buy' => 'Buy', 'sell' => 'Sell'], 'required' => true],
+            'source' => ['label' => 'Source', 'type' => 'select', 'options' => ['manual' => 'Entered by hand', 'imported' => 'Imported'], 'required' => true],
+        ],
+    ],
+    'service_fee' => [
+        'label' => 'Service fee', 'singular' => 'service fee', 'scope' => true,
+        'help' => 'A fixed or percentage fee added to eligible order types. Shown as its own line and snapshotted on the sale.',
+        'fields' => [
+            'mode' => ['label' => 'Fee type', 'type' => 'select', 'options' => ['percent' => 'Percentage', 'fixed' => 'Fixed amount'], 'required' => true],
+            'value' => ['label' => 'Value', 'type' => 'number', 'required' => true, 'min' => 0],
+            'order_types' => ['label' => 'Applies to POS order types (comma separated)', 'type' => 'text', 'required' => true],
+            'taxable' => ['label' => 'Taxable', 'type' => 'bool'],
+            'alternates' => ['label' => 'Alternate rates the waiter may switch to (comma separated %)', 'type' => 'text'],
+        ],
+    ],
+    'tax' => [
+        'label' => 'Local taxes & fees', 'singular' => 'tax', 'scope' => true,
+        'help' => 'Every tax and levy that is in force is worked out on each sale line separately and printed as its own line on the bill and receipt. Exempt a whole category, or single items, from any of them on the category and item. Rate, inclusive or exclusive, jurisdiction and reporting code. Changes apply from the effective time; past sales keep the values they were made with.',
+        'fields' => [
+            'rate' => ['label' => 'Rate %', 'type' => 'number', 'required' => true, 'min' => 0, 'max' => 100],
+            'kind' => ['label' => 'Kind', 'type' => 'select', 'options' => ['tax' => 'Tax (VAT, sales tax…)', 'levy' => 'Levy (tourism, catering, service levy…)']],
+            'inclusive' => ['label' => 'Prices include this tax', 'type' => 'bool'],
+            'compound' => ['label' => 'Calculated on the price plus the levies and taxes listed before it (by code order)', 'type' => 'bool'],
+            'jurisdiction' => ['label' => 'Jurisdiction', 'type' => 'text'],
+            'reporting_code' => ['label' => 'Reporting code', 'type' => 'text'],
+        ],
+    ],
+    'price_list' => [
+        'label' => 'Price lists', 'singular' => 'price list', 'scope' => true,
+        'help' => 'Happy hour, weekend, VIP… The POS sells from the highest-priority list that is running now and prices the item, otherwise from the default list. Set prices with the Prices button on each list.',
+        'fields' => [
+            'is_default' => ['label' => 'Default list', 'type' => 'bool'],
+            'priority' => ['label' => 'Priority (higher wins)', 'type' => 'int', 'min' => 0, 'max' => 1000],
+            'days' => ['label' => 'Days (1=Mon … 7=Sun, comma separated; blank = every day)', 'type' => 'text'],
+            'starts_at' => ['label' => 'From time (HH:MM, blank = all day)', 'type' => 'text'],
+            'ends_at' => ['label' => 'To time (HH:MM; earlier than From = overnight)', 'type' => 'text'],
+        ],
+    ],
+    'list_price' => [
+        'label' => 'List prices', 'singular' => 'list price', 'scope' => true, 'hidden' => true, 'auto_code' => true,
+        'help' => 'One row per item (and size) on a price list. Edited in bulk from the list\'s Prices page.',
+        'fields' => [
+            'price_list' => ['label' => 'Price list', 'type' => 'code', 'required' => true],
+            'sku' => ['label' => 'Item SKU', 'type' => 'text', 'required' => true],
+            'size' => ['label' => 'Size', 'type' => 'text'],
+            'price' => ['label' => 'Price', 'type' => 'number', 'required' => true, 'min' => 0],
+        ],
+    ],
+    'price_category' => [
+        'label' => 'Price categories', 'singular' => 'price category', 'scope' => true,
+        'help' => 'A named way of pricing an order (Standard, Staff, VIP…) that puts it on one price list whatever the time. Order types can start on a category, and waiters can apply one to an order.',
+        'fields' => [
+            'price_list' => ['label' => 'Price list (code)', 'type' => 'code', 'required' => true],
+        ],
+    ],
+    'house_account' => [
+        'label' => 'House accounts', 'singular' => 'house account', 'scope' => true,
+        'help' => 'Accounts a bill can be settled to without taking money: Staff to pay (an employee\'s debt), Complimentary (given away) and Other. Charges and repayments come back from the POS; see Sales > House accounts. For staff accounts the employee must be named exactly as on the POS.',
+        'fields' => [
+            'kind' => ['label' => 'Kind', 'type' => 'select', 'options' => ['staff' => 'Staff to pay', 'complimentary' => 'Complimentary', 'other' => 'Other'], 'required' => true],
+            'employee' => ['label' => 'Employee (POS staff name, for Staff to pay)', 'type' => 'text'],
+            'debt_limit' => ['label' => 'Limit (blank = none)', 'type' => 'number', 'min' => 0],
+            'notes' => ['label' => 'Notes', 'type' => 'text'],
+        ],
+    ],
+    'category' => [
+        'label' => 'Categories', 'singular' => 'category', 'scope' => false, 'group' => 'catalog', 'code_prefix' => 'CAT',
+        'help' => 'The menu tree. A category with no parent sits at the top level; give it a parent to nest it (Drinks > Alcoholic > Beers). Nest as deep as you like. The POS menu follows this tree exactly. Leave the code blank to get the next one (CAT-0001, CAT-0002…).',
+        'fields' => [
+            'parent' => ['label' => 'Parent category', 'type' => 'select', 'options_from' => 'category', 'blank' => 'Top level (no parent)'],
+            'position' => ['label' => 'Order among its siblings (lowest first)', 'type' => 'int', 'min' => 0, 'max' => 9999],
+            'color' => ['label' => 'Button colour (optional)', 'type' => 'color'],
+            'is_light' => ['label' => 'Force dark text on the button (otherwise chosen automatically from the colour)', 'type' => 'bool'],
+            'image' => ['label' => 'Picture (optional; cropped to 4:3 so the name always stays readable)', 'type' => 'image'],
+            'exempt_taxes' => ['label' => 'Exempt from these taxes and levies (everything in this category and below it)', 'type' => 'multiselect', 'options_from' => 'tax'],
+        ],
+    ],
+    'size_scale' => [
+        'label' => 'Size scales', 'singular' => 'size scale', 'scope' => false, 'group' => 'catalog', 'code_prefix' => 'SCL',
+        'help' => 'A set of sizes items can be sold in (Small, Medium, Large). One size per line; put * after the default one. Items choose a scale, and prices are set per size on the Price lists. Renaming a size removes its old prices, so re-enter them on the price list.',
+        'fields' => [
+            'sizes' => ['label' => 'Sizes (one per line, * marks the default)', 'type' => 'textarea', 'required' => true, 'rows' => 6, 'placeholder' => "Small\nMedium*\nLarge"],
+        ],
+    ],
+    'production_place' => [
+        'label' => 'Production places', 'singular' => 'production place', 'scope' => false, 'group' => 'catalog', 'code_prefix' => 'PP',
+        'help' => 'Where menu items are made: Kitchen, Bar, Coffee barista, Bakery, Pizza… Link each item to its place (on the item) and the POS prints that item\'s ticket at the place\'s printer and shows it on the place\'s kitchen-display station. An order with food and drinks gets one ticket per place; each place bumps only its own. Printers are linked to places on the POS (Tools), because printers belong to the site. Items with no place use the default kitchen printer.',
+        'fields' => [
+            'type' => ['label' => 'Type of place (decides which store its stock comes from: a Bar-type place sells from the Bar store)', 'type' => 'select', 'options' => ['kitchen' => 'Kitchen', 'bar' => 'Bar', 'bakery' => 'Bakery', 'barista' => 'Coffee barista', 'other' => 'Other / not prepared (counter, services)'], 'required' => true],
+            'kds_station' => ['label' => 'Has its own kitchen display station (Hot kitchen, Bar, Pizza section…)', 'type' => 'bool'],
+            'capacity' => ['label' => 'How many dishes it can cook at once (used for kitchen load and standard times)', 'type' => 'int', 'min' => 1, 'max' => 50],
+        ],
+    ],
+    'modifier_group' => [
+        'label' => 'Modifier groups', 'singular' => 'modifier group', 'scope' => false, 'group' => 'catalog', 'code_prefix' => 'MOD',
+        'help' => 'Choices a customer can make on an item (Cooking, Extras, Sauce). One option per line as Name | extra price | default (price and default are optional). Items pick the groups they offer.',
+        'fields' => [
+            'min_select' => ['label' => 'Must choose at least', 'type' => 'int', 'min' => 0, 'max' => 99],
+            'max_select' => ['label' => 'Can choose at most (blank = no limit)', 'type' => 'int', 'min' => 1, 'max' => 99],
+            'is_optional_for_all' => ['label' => 'Offer as quick chips on every eligible item', 'type' => 'bool'],
+            'production_mode' => ['label' => 'Where the options are made (required)', 'type' => 'select', 'options' => ['with_item' => 'With the main item (same place, same ticket)', 'own_place' => 'At a production place of their own (choose it below)'], 'required' => true],
+            'production_place' => ['label' => 'Production place of the options (required when they are made at a place of their own: it prints its own kitchen line and takes its own stock)', 'type' => 'select', 'options_from' => 'production_place'],
+            'options' => ['label' => 'Options (Name | extra price | default | production place)', 'type' => 'textarea', 'required' => true, 'rows' => 8, 'placeholder' => "Rare\nMedium | 0 | default\nExtra cheese | 1.50\nHouse mojito | 6 | | BAR", 'help' => 'The fourth column is optional: the code of the production place that makes that one option (its own line on that place\'s ticket, and its stock comes out of that place\'s store), whatever the group setting says.'],
+            'stock_use' => ['label' => 'Stock each option uses (Option | stock code | quantity per portion)', 'type' => 'textarea', 'rows' => 6, 'placeholder' => "Extra cheese | CHSE | 0.03\nStuffed crust | CHSE | 0.06", 'help' => 'Taken out of stock when the sale syncs, for each portion above what the item already includes (a default ingredient taken off puts its stock back).'],
+        ],
+    ],
+    'item' => [
+        'label' => 'Items', 'singular' => 'item', 'scope' => false, 'group' => 'catalog', 'code_prefix' => 'ITM',
+        'help' => 'What the POS sells. The code is the item SKU (shown in lower case on the POS); leave it blank and the next one (ITM-0001, ITM-0002…) is given. An item can be listed in several categories. Prices come from Price lists, matched by SKU.',
+        'fields' => [
+            'categories' => ['label' => 'Categories (none = top level)', 'type' => 'multiselect', 'options_from' => 'category'],
+            'position' => ['label' => 'Order in its category (lowest first)', 'type' => 'int', 'min' => 0, 'max' => 9999],
+            'course' => ['label' => 'Course', 'type' => 'select', 'options' => ['Right away' => 'Right away', 'Starters' => 'Starters', 'Main' => 'Main', 'Dessert' => 'Dessert', 'Beverages' => 'Beverages']],
+            'description' => ['label' => 'Description', 'type' => 'text'],
+            'icon' => ['label' => 'Icon (emoji, optional)', 'type' => 'text'],
+            'barcode' => ['label' => 'Barcode (optional)', 'type' => 'text'],
+            'allergens' => ['label' => 'Allergens (comma separated)', 'type' => 'text'],
+            'size_scale' => ['label' => 'Size scale (blank = leave as on the POS)', 'type' => 'select', 'options_from' => 'size_scale', 'blank' => 'None / leave as on the POS'],
+            'modifier_groups' => ['label' => 'Modifier groups (none = leave as on the POS)', 'type' => 'multiselect', 'options_from' => 'modifier_group'],
+            'production_place' => ['label' => 'Production place (required: where it is made. It decides the KOT printer, the kitchen display station and which store its stock comes out of)', 'type' => 'select', 'options_from' => 'production_place', 'required' => true],
+            'is_weighed' => ['label' => 'Sold by weight', 'type' => 'bool'],
+            'weight_portions' => ['label' => 'Portion weights in grams, comma separated (weighed items: e.g. 100,300,500)', 'type' => 'text'],
+            'is_splittable' => ['label' => 'Can be half and half', 'type' => 'bool'],
+            'color' => ['label' => 'Button colour (optional; blank = the category colour or the theme)', 'type' => 'color'],
+            'image' => ['label' => 'Picture (optional; cropped to 4:3 so the name and price always stay readable)', 'type' => 'image'],
+            'exempt_taxes' => ['label' => 'Exempt from these taxes and levies (on top of what its categories are exempt from)', 'type' => 'multiselect', 'options_from' => 'tax'],
+            'own_tax_only' => ['label' => 'Ignore the exemptions of its categories: only the list above counts', 'type' => 'bool'],
+        ],
+    ],
+    'quick_menu' => [
+        'label' => 'Quick menus', 'singular' => 'quick menu', 'scope' => true, 'group' => 'catalog', 'code_prefix' => 'QM',
+        'help' => 'The tabs of fast-selling items shown at the side of the POS order screen (Favourites, Drinks, Lunch special…). The name is the tab label. Choose the items; they show in the order of their position. Choose sites to give a site its own quick menus; a quick menu left on every site is shown everywhere. Once any quick menu is defined here, the POS shows only these.',
+        'fields' => [
+            'position' => ['label' => 'Tab order (lowest first)', 'type' => 'int', 'min' => 0, 'max' => 99],
+            'items' => ['label' => 'Items on this tab', 'type' => 'multiselect', 'options_from' => 'item'],
+            'weekdays' => ['label' => 'Show only on these days (none = every day)', 'type' => 'multiselect', 'options' => ['MON' => 'Monday', 'TUE' => 'Tuesday', 'WED' => 'Wednesday', 'THU' => 'Thursday', 'FRI' => 'Friday', 'SAT' => 'Saturday', 'SUN' => 'Sunday']],
+        ],
+    ],
+    'quick_payment' => [
+        'label' => 'Quick payment buttons', 'singular' => 'quick payment button', 'scope' => true, 'group' => 'catalog', 'code_prefix' => 'QP',
+        'help' => 'Buttons under the quick menu on the POS order screen that open Payment on one tap: a payment method such as Cash, M-Pesa or Bank card, or a popular note such as 1000 (the cash handed over is filled in). Up to 6 buttons are shown. Colours are optional.',
+        'fields' => [
+            'position' => ['label' => 'Button order (lowest first)', 'type' => 'int', 'min' => 0, 'max' => 99],
+            'method' => ['label' => 'Payment method', 'type' => 'select', 'required' => true, 'options' => ['cash' => 'Cash', 'mpesa-daraja' => 'M-Pesa (STK push)', 'mpesa-c2b' => 'M-Pesa (paybill / till)', 'mpesa-qr' => 'M-Pesa QR', 'airtel-money' => 'Airtel Money', 'pesapal' => 'Card / Pesapal']],
+            'amount' => ['label' => 'Cash handed over (cash only; blank = enter on the payment screen)', 'type' => 'number', 'min' => 0],
+            'background' => ['label' => 'Button colour (optional)', 'type' => 'color'],
+            'foreground' => ['label' => 'Text colour (optional)', 'type' => 'color'],
+        ],
+    ],
+    'theme' => [
+        'label' => 'POS look and feel', 'singular' => 'theme', 'scope' => true, 'group' => 'catalog', 'code_prefix' => 'THM',
+        'help' => 'How the POS looks: a ready-made style, your own colours, button shape, text and tile size. Leave a colour blank to keep the style\'s own. Keep one active theme per site (a theme for every site is used by sites that have none of their own). Category and item colours and pictures are set on the categories and items themselves.',
+        'fields' => [
+            'preset' => ['label' => 'Style', 'type' => 'select', 'options' => ['classic' => 'MensaOS classic (light)', 'dark' => 'Night (dark)', 'contrast' => 'High contrast', 'warm' => 'Warm café', 'forest' => 'Forest'], 'required' => true],
+            'primary' => ['label' => 'Main colour (buttons, highlights)', 'type' => 'color'],
+            'accent' => ['label' => 'Accent colour (prices, badges)', 'type' => 'color'],
+            'background' => ['label' => 'Page background', 'type' => 'color'],
+            'surface' => ['label' => 'Panels and cards', 'type' => 'color'],
+            'text' => ['label' => 'Text colour', 'type' => 'color'],
+            'button_shape' => ['label' => 'Button corners', 'type' => 'select', 'options' => ['square' => 'Square', 'rounded' => 'Rounded', 'soft' => 'Very round'], 'required' => true],
+            'text_size' => ['label' => 'Text size', 'type' => 'select', 'options' => ['small' => 'Small', 'normal' => 'Normal', 'large' => 'Large', 'xlarge' => 'Extra large'], 'required' => true],
+            'tile_size' => ['label' => 'Item button size', 'type' => 'select', 'options' => ['compact' => 'Compact (more items on screen)', 'normal' => 'Normal', 'large' => 'Large (easier to tap)'], 'required' => true],
+            'item_style' => ['label' => 'Item buttons', 'type' => 'select', 'options' => ['picture' => 'Picture on top, name and price below', 'plain' => 'Colour only (no pictures)'], 'required' => true],
+            'font' => ['label' => 'Lettering', 'type' => 'select', 'options' => ['default' => 'MensaOS default', 'system' => 'This device\'s own font', 'serif' => 'Serif', 'rounded' => 'Rounded'], 'required' => true],
+        ],
+    ],
+    'device' => [
+        'label' => 'Devices & printers', 'singular' => 'device', 'scope' => true, 'group' => 'tools', 'code_prefix' => 'DEV',
+        'help' => 'Printers, cash drawers, scanners, scales, customer displays, payment terminals and biometric readers of a site. Choose the site; the tills of that site get the device at once. A device added or changed on a till appears here too. Leave "Till" blank for a device every till of the site can reach (a network printer); name a till for a device plugged into that till only. "Roles" are the jobs the device does on the till (receipt printer, cash drawer…). Which printer prints the tickets of a production place is set under Production place setup.',
+        'fields' => [
+            'type' => ['label' => 'Type', 'type' => 'select', 'options' => ['printer' => 'Printer', 'cash_drawer' => 'Cash drawer', 'scanner' => 'Barcode scanner', 'scale' => 'Scale', 'display' => 'Display', 'payment_terminal' => 'Payment terminal', 'biometric' => 'Biometric reader'], 'required' => true],
+            'driver' => ['label' => 'How the till talks to it', 'type' => 'select', 'options' => ['escpos-network' => 'Network printer (ESC/POS, port 9100)', 'tcp' => 'Network device (TCP)', 'cups' => 'Printer installed on the till (queue name below)', 'file' => 'Virtual printer (writes to a folder)', 'generic' => 'Other / no connection']],
+            'host' => ['label' => 'IP address or host name', 'type' => 'text'],
+            'port' => ['label' => 'Port', 'type' => 'int', 'min' => 1, 'max' => 65535],
+            'serial' => ['label' => 'Serial number (optional, unique)', 'type' => 'text'],
+            'terminal' => ['label' => 'Till it is plugged into (blank = every till of the site)', 'type' => 'text'],
+            'roles' => ['label' => 'Jobs on the till', 'type' => 'multiselect', 'options' => ['receipt_printer' => 'Receipt printer', 'kitchen_printer' => 'Default kitchen printer', 'label_printer' => 'Label printer', 'cash_drawer' => 'Cash drawer', 'customer_display' => 'Customer display', 'scanner' => 'Barcode scanner', 'scale' => 'Scale', 'payment_terminal' => 'Payment terminal', 'biometric' => 'Biometric reader']],
+            'queue' => ['label' => 'Printer queue name on the till (only for "installed on the till")', 'type' => 'text'],
+            'paper_chars' => ['label' => 'Characters per line (24 to 80; 42 is a 80 mm roll)', 'type' => 'int', 'min' => 24, 'max' => 80],
+            'drawer_pin' => ['label' => 'Cash drawer pin (when the drawer is wired to a printer)', 'type' => 'select', 'options' => ['0' => 'Pin 2', '1' => 'Pin 5']],
+            'note' => ['label' => 'Note', 'type' => 'text'],
+        ],
+    ],
+    'place_setup' => [
+        'label' => 'Production place setup', 'singular' => 'production place setup', 'scope' => true, 'group' => 'tools', 'code_prefix' => 'PPS',
+        'help' => 'For one site: which store the stock of a production place comes out of, and which printer prints its tickets (KOT). Choose the site, then the place. Add duplicate printers (each prints a copy) and, if you wish, a backup printer that prints in place of the main one when it fails. The same goes for the default kitchen printer (items with no place) and for receipts. A store set here is used before the stores\' own lists of places.',
+        'fields' => [
+            'target' => ['label' => 'What it sets up', 'type' => 'select', 'options' => ['place' => 'A production place', 'kitchen' => 'Default kitchen printer (items with no place)', 'receipt' => 'Receipt printer (receipts, bills, tax receipts)'], 'required' => true],
+            'place' => ['label' => 'Production place (when it sets up a place)', 'type' => 'select', 'options_from' => 'production_place'],
+            'storage' => ['label' => 'Store the stock comes out of (choose from the stores already created in Inventory)', 'type' => 'select', 'options_from' => 'storage', 'blank' => 'Default store of the site'],
+            'printer' => ['label' => 'Printer that prints its tickets', 'type' => 'select', 'options_from' => 'device', 'blank' => 'None (use the default)'],
+            'printer_duplicates' => ['label' => 'Duplicate printers (each prints a copy)', 'type' => 'multiselect', 'options_from' => 'device'],
+            'backup_printer' => ['label' => 'Backup printer (optional: prints if the main one fails)', 'type' => 'select', 'options_from' => 'device', 'blank' => 'None'],
+        ],
+    ],
+    'floor_section' => [
+        'label' => 'Floor & table numbering', 'singular' => 'floor section', 'scope' => true, 'code_prefix' => 'FLR',
+        'help' => 'A dining area and how its tables are numbered: a prefix, the first number and how many tables. Example: prefix T, first 1, count 12, width 2 gives T01 to T12. When the package is published the POS creates any missing tables. It never renames, moves or deletes tables that already exist, so open orders are safe. Choose sites to number a section differently per site.',
+        'fields' => [
+            'table_prefix' => ['label' => 'Table prefix (letters/digits, up to 6, may be blank)', 'type' => 'text'],
+            'first_number' => ['label' => 'First table number', 'type' => 'int', 'required' => true, 'min' => 0, 'max' => 9999],
+            'table_count' => ['label' => 'Number of tables', 'type' => 'int', 'required' => true, 'min' => 1, 'max' => 200],
+            'number_width' => ['label' => 'Pad numbers to this many digits (0 = no padding)', 'type' => 'int', 'min' => 0, 'max' => 4],
+            'seats' => ['label' => 'Default seats per table', 'type' => 'int', 'required' => true, 'min' => 1, 'max' => 50],
+            'shape' => ['label' => 'Table shape on the floor plan', 'type' => 'select', 'options' => ['square' => 'Square', 'circle' => 'Round'], 'required' => true],
+            'flag_minutes' => ['label' => 'Flag a table after this many minutes (blank = POS default)', 'type' => 'int', 'min' => 1, 'max' => 600],
+            'urgent_minutes' => ['label' => 'Mark urgent after this many minutes (blank = POS default)', 'type' => 'int', 'min' => 1, 'max' => 900],
+        ],
+    ],
+    'item_availability' => [
+        'label' => 'Item availability', 'singular' => 'availability', 'scope' => true, 'hidden' => true, 'auto_code' => true,
+        'help' => 'Items switched off at particular sites. Edited from Catalog > Site menu.',
+        'fields' => [
+            'item' => ['label' => 'Item', 'type' => 'code', 'required' => true],
+            'available' => ['label' => 'Sold here', 'type' => 'bool'],
+        ],
+    ],
+    'price_override' => [
+        'label' => 'Price overrides', 'singular' => 'price override', 'scope' => true, 'hidden' => true, 'auto_code' => true,
+        'help' => 'A price that replaces the price lists for an item (or one size of it) at particular sites. Edited from Catalog > Site menu.',
+        'fields' => [
+            'item' => ['label' => 'Item', 'type' => 'code', 'required' => true],
+            'size' => ['label' => 'Size', 'type' => 'text'],
+            'price' => ['label' => 'Price', 'type' => 'number', 'required' => true, 'min' => 0],
+        ],
+    ],
+];

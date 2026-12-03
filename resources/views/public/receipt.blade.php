@@ -1,0 +1,6 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Receipt #{{ $sale->pos_order_id }}</title>
+<style>body{font:16px/1.5 Inter,system-ui,sans-serif;background:#f4f7fa;margin:0;padding:16px;color:#0b1b30}.r{max-width:420px;margin:0 auto;background:#fff;border-radius:16px;padding:22px;box-shadow:0 2px 14px rgba(0,0,0,.08)}h1{font:600 20px 'Space Grotesk',Inter,sans-serif;margin:0 0 2px;color:#072D59}small{color:#5b6b7e}table{width:100%;border-collapse:collapse;margin:14px 0}td{padding:5px 0;vertical-align:top}td:last-child{text-align:right;white-space:nowrap}.t td{border-top:2px solid #072D59;font-weight:600;padding-top:8px}</style></head><body><div class="r">
+<h1>{{ $site->name }}</h1><small>Receipt #{{ $sale->pos_order_id }} · {{ $sale->closed_at?->setTimezone($site->timezone ?: 'UTC')->format('d M Y H:i') }}</small>
+<table>@foreach((array) $sale->lines as $l)<tr><td>{{ rtrim(rtrim(number_format((float) ($l['qty'] ?? 1), 2), '0'), '.') }} × {{ $l['name'] ?? 'Item' }}</td><td>{{ number_format(($l['total_cents'] ?? 0) / 100, 2) }}</td></tr>@endforeach
+<tr class="t"><td>Total ({{ $site->currency }})</td><td>{{ number_format($sale->total_cents / 100, 2) }}</td></tr></table>
+<small>Thank you for visiting.</small></div></body></html>

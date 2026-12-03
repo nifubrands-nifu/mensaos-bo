@@ -1,0 +1,17 @@
+@extends('layouts.app')
+@section('title', 'Custody and handovers')
+@section('content')
+<h1>Custody and handovers</h1>
+<p class="sub">Who has each storage in their care. A handover is a count of the storage: it is counted, the incoming person verifies and signs, and custody moves on. What a count finds missing belongs to the people who held the storage during that period, in proportion to the hours each held it.</p>
+@if($errors->has('form'))<div class="card err">{{ $errors->first('form') }}</div>@endif
+<div class="card"><table><thead><tr><th>Site</th><th>Storage</th><th>In the care of</th><th></th></tr></thead><tbody>
+@foreach($storages as $s)@php($h = $holding[$s->id] ?? [])<tr><td>{{ $siteNames[$s->site_id] ?? '' }}</td><td>{{ $s->name }} <span class="badge {{ $s->purpose === 'revenue' ? '' : 'off' }}">{{ $s->purpose === 'revenue' ? 'Revenue' : 'Cost' }}</span></td>
+<td>@if($h){{ collect($h)->map(fn ($i) => $names[$i] ?? '')->implode(', ') }}<br><small class="muted">since {{ \Illuminate\Support\Carbon::parse($since[$s->id])->format('j M Y H:i') }}</small>@else<span class="muted">Nobody yet</span>@endif</td>
+<td>@if(! $h)<details><summary class="btn small">Set custody</summary><form method="post" action="{{ route('custody.set') }}" style="margin-top:6px;min-width:240px">@csrf<input type="hidden" name="storage_id" value="{{ $s->id }}"><select name="employee_ids[]" multiple size="5">@foreach($employees as $e)<option value="{{ $e->id }}">{{ $e->display_name }}</option>@endforeach</select><div style="margin-top:6px"><button class="btn">Save</button></div></form></details>
+@else<details><summary class="btn small">Start handover</summary><form method="post" action="{{ route('custody.start') }}" style="margin-top:6px;min-width:240px">@csrf<input type="hidden" name="storage_id" value="{{ $s->id }}"><label>Incoming custodians</label><select name="incoming_ids[]" multiple size="5">@foreach($employees as $e)<option value="{{ $e->id }}">{{ $e->display_name }}</option>@endforeach</select><label>Note</label><input name="note" maxlength="255"><div style="margin-top:6px"><button class="btn primary">Start and count</button></div></form></details>@endif</td></tr>@endforeach</tbody></table></div>
+<div class="card"><h3 style="margin-top:0">Handovers</h3><table><thead><tr><th>No.</th><th>Storage</th><th>Outgoing</th><th>Incoming</th><th>Status</th><th></th></tr></thead><tbody>
+@forelse($handovers as $h)<tr><td>{{ $h->number }}</td><td>{{ $storageNames[$h->storage_id] ?? '' }}</td><td>{{ collect($h->outgoing_ids)->map(fn ($i) => $names[$i] ?? '')->implode(', ') }}</td><td>{{ collect($h->incoming_ids)->map(fn ($i) => $names[$i] ?? '')->implode(', ') }}</td><td>{{ ucfirst($h->status) }}@if($h->signed_at)<br><small class="muted">{{ $h->signed_at->format('j M Y H:i') }}</small>@endif</td>
+<td>@if($h->stock_count_id)<a class="btn small" href="{{ route('stockctl.count', $h->stock_count_id) }}">Count</a>@endif @if($h->status === 'counting')<form method="post" action="{{ route('custody.sign', $h->id) }}" style="display:inline">@csrf<button class="btn primary small">Incoming verifies and signs</button></form>
+<form method="post" action="{{ route('custody.cancel', $h->id) }}" style="margin-top:6px">@csrf<input name="reason" placeholder="Reason" required size="14"> <button class="btn small">Cancel</button></form>@endif</td></tr>
+@empty<tr><td colspan="6" class="muted">No handovers yet.</td></tr>@endforelse</tbody></table></div>
+@endsection

@@ -1,0 +1,54 @@
+/* Back Office look: sidebar highlight, KPI tiles, cards and tables. Loaded after bo-ui.css and bo-hr.css. */
+/* Overview in the sidebar highlights like the module sections (a soft band, not a bright slab) */
+aside.side a.item.on{background:#ffffff0f;color:#fff;font-weight:650;box-shadow:inset 3px 0 0 #FD6E88}
+aside.side a.item{color:#DBF2FC}
+
+/* page title row */
+.content h1,main h1{letter-spacing:-.02em}
+.card{transition:box-shadow .18s,transform .18s}
+a.card:hover{transform:translateY(-2px);box-shadow:0 14px 30px -14px rgba(7,45,89,.35)}
+
+/* KPI tiles: dashboard cards (.card.stat.kpi) and module dashboard tiles (.tile) */
+.grid>.card.stat.kpi,.tile{position:relative;display:block;background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px 20px 16px 24px;overflow:hidden;text-decoration:none;color:inherit;box-shadow:var(--shadow);transition:transform .18s,box-shadow .18s}
+.grid>.card.stat.kpi::before,.tile::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--tc,#2A8FC4)}
+.grid>.card.stat.kpi::after,.tile::after{content:"";position:absolute;right:-26px;top:-26px;width:88px;height:88px;border-radius:50%;background:var(--tc,#2A8FC4);opacity:.09}
+.grid>.card.stat.kpi:nth-child(4n+1),.tile:nth-child(4n+1){--tc:#2A8FC4}
+.grid>.card.stat.kpi:nth-child(4n+2),.tile:nth-child(4n+2){--tc:#FD6E88}
+.grid>.card.stat.kpi:nth-child(4n+3),.tile:nth-child(4n+3){--tc:#3FB37F}
+.grid>.card.stat.kpi:nth-child(4n+4),.tile:nth-child(4n+4){--tc:#F2A25C}
+.grid>.card.stat.kpi>span:first-child,.tile .tl-l{display:block;color:var(--muted);font-size:12.5px;font-weight:600;letter-spacing:.02em}
+.grid>.card.stat.kpi>b,.tile .tl-v{display:block;font:700 2rem/1.15 'Space Grotesk',Inter,sans-serif;letter-spacing:-.02em;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.tile .tl-s{display:block;color:var(--muted);font-size:13px}
+a.tile:hover,a.card.stat.kpi:hover{transform:translateY(-3px);box-shadow:0 16px 32px -16px rgba(7,45,89,.4)}
+a.tile .tl-go,a.card.stat.kpi .tl-go{position:absolute;right:16px;bottom:12px;color:var(--tc,#2A8FC4);font-weight:700;opacity:0;transition:opacity .15s,transform .15s;transform:translateX(-4px)}
+a.tile:hover .tl-go,a.card.stat.kpi:hover .tl-go{opacity:1;transform:none}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin-bottom:18px}
+
+/* section chips on the overview and module pages */
+.secnav{position:sticky;top:0;z-index:5;display:flex;gap:8px;flex-wrap:wrap;padding:10px 0;margin:0 0 6px;background:linear-gradient(var(--bg,#F4F9FC) 80%,transparent)}
+.secnav button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 16px;font:600 13.5px Inter,system-ui,sans-serif;color:#475569;cursor:pointer;transition:all .15s}
+.secnav button:hover{border-color:#9CB4C6}.secnav button.on{background:#072D59;border-color:#072D59;color:#fff}
+.secnav button small{opacity:.7;margin-left:4px}
+
+/* chart cards */
+.cc{position:relative;transition:box-shadow .18s}
+.cc h2{font-size:1rem;margin:0 0 8px;padding-right:84px}
+.cc .ctl{position:absolute;right:14px;top:12px;display:flex;gap:4px}
+.cc .ctl button{border:1px solid var(--line);background:#fff;border-radius:8px;width:28px;height:28px;cursor:pointer;color:#475569;font-size:13px;line-height:1}
+.cc .ctl button:hover{background:#EAF3F8}
+.cc.full{grid-column:span 12}.cc.full .cb{height:380px}
+
+/* tables and cards across the app */
+table{border-collapse:separate;border-spacing:0}
+.card>table tr:hover td{background:#F5FAFD}
+th{color:#5b6b7c}
+.btn{border-radius:10px;transition:background .15s,box-shadow .15s}
+.badge{border-radius:999px}
+input,select,textarea{border-radius:10px}
+@media(max-width:760px){.secnav{overflow-x:auto;flex-wrap:nowrap}.secnav button{white-space:nowrap}}
+
+/* Finance report insight tiles */
+.fin-tiles{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+.fin-tiles>.card.stat.kpi{margin-bottom:0}
+.fin-tiles>.card.stat.kpi>b{font-size:1.5rem}
+.fin-tiles>.card.stat.kpi>span:last-child{display:block;color:var(--muted);font-size:12px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

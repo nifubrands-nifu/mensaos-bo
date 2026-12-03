@@ -1,0 +1,6 @@
+<form method="post" action="{{ route('hr.template.save') }}" class="card">@csrf @if($t)<input type="hidden" name="id" value="{{ $t->id }}">@endif
+<div class="row" style="gap:10px;flex-wrap:wrap"><div><label>Code</label><input type="text" name="code" maxlength="40" required value="{{ $t->code ?? '' }}"></div><div><label>Name</label><input type="text" name="name" maxlength="80" required value="{{ $t->name ?? '' }}"></div>
+<div><label>Base POS role</label><select name="pos_role">@foreach($roles as $k => $l)<option value="{{ $k }}" {{ ($t->pos_role ?? 'server') === $k ? 'selected' : '' }}>{{ $l }}</option>@endforeach</select></div>
+<div><label>Active</label><select name="is_active"><option value="1">Yes</option><option value="0" {{ $t && ! $t->is_active ? 'selected' : '' }}>No</option></select></div></div>
+<div style="columns:2;margin-top:8px">@foreach($perms as $code => $label)<label style="display:block"><input type="checkbox" name="permissions[]" value="{{ $code }}" style="width:auto" {{ $t && in_array($code, $t->permissions) ? 'checked' : '' }}> {{ $label }} <code>{{ $code }}</code></label>@endforeach</div>
+<p class="mt"><button class="btn primary">Save template</button></p></form>

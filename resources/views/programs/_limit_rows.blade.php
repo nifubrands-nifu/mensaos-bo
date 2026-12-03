@@ -1,0 +1,6 @@
+<table class="nodt"><thead><tr><th>Asked</th><th>Account</th><th class="n">From</th><th class="n">To</th><th>Until</th><th>Reason</th><th>By</th><th>Status</th><th></th></tr></thead><tbody>
+@foreach($reqs as $q)<tr><td>{{ $q->created_at->format('Y-m-d') }}</td><td>{{ $accounts[$q->corporate_account_id] ?? '' }}</td><td class="n">{{ $m($q->current_cents) }}</td><td class="n">{{ $m($q->requested_cents) }}</td><td>{{ $q->valid_until?->toDateString() }}</td><td>{{ $q->reason }}</td><td>{{ $names[$q->requested_by] ?? '' }}</td>
+<td>{{ ucfirst($q->status) }}@if($q->decision_note) <span class="muted">· {{ $q->decision_note }}</span>@endif @if($q->reverted_at) <span class="muted">· back to {{ $m($q->reverts_to_cents) }}</span>@endif</td>
+<td>@if($can && $q->status === 'pending')
+@if($q->requested_by !== auth()->id())<form method="post" action="{{ route('programs.limit.decide', $q) }}" style="display:flex;gap:4px;flex-wrap:wrap">@csrf<input type="text" name="note" placeholder="Note (needed to refuse)" style="width:170px"><button class="btn primary" name="decision" value="approve">Approve</button><button class="btn" name="decision" value="reject">Refuse</button></form>
+@else<form method="post" action="{{ route('programs.limit.withdraw', $q) }}">@csrf<button class="btn">Withdraw</button></form>@endif @endif</td></tr>@endforeach</tbody></table>

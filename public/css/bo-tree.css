@@ -1,0 +1,14 @@
+/* Collapsible tree tables (groups, categories and the records inside them) */
+table.tree td.tname{white-space:nowrap}
+table.tree .tind{display:inline-block;height:1px}
+table.tree .tcaret{width:22px;height:22px;border:1px solid var(--line);background:#fff;border-radius:5px;cursor:pointer;line-height:1;font-size:12px;padding:0;margin-right:6px;color:var(--navy,#072D59);vertical-align:middle}
+table.tree .tcaret:hover{background:#F3F9FC}
+table.tree .tleaf{display:inline-block;width:22px;margin-right:6px;text-align:center;color:#9aa6b6;vertical-align:middle}
+table.tree tr.tr-group>td{background:#f7f9fc;font-weight:650}
+table.tree tr.tr-group.off>td,table.tree tr.tr-leaf.off>td{color:#8a94a3}
+table.tree tr.tr-leaf>td{font-weight:400}
+table.tree tr.t-hide{display:none}
+table.tree .tcount{display:inline-block;margin-left:8px;font-size:12px;font-weight:700;color:#204d91;background:#e7eefb;border-radius:99px;padding:1px 8px}
+.treebar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
+.treebar input[type=search]{max-width:260px}
+.treebar .btn{padding:5px 10px;font-size:13px}
