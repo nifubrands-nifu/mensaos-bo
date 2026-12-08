@@ -46,7 +46,7 @@ table.dataTable th.dt-right,table.dataTable td.dt-right,table.dataTable th.n,tab
 <link rel="stylesheet" href="{{ asset('css/bo-ui.css') }}">
 <link rel="stylesheet" href="{{ asset('css/bo-hr.css') }}">
 <link rel="stylesheet" href="{{ asset('css/bo-tiles.css') }}">
-</head><body>
+@stack('head')</head><body>
 @auth
 @php($u = auth()->user())
 <div class="shell" id="shell">
@@ -102,10 +102,12 @@ table.dataTable th.dt-right,table.dataTable td.dt-right,table.dataTable th.n,tab
    <a class="{{ request()->routeIs('payroll.people', 'payroll.employee') ? 'on' : '' }}" href="{{ route('payroll.people') }}">Pay profiles</a>
    <a class="{{ request()->routeIs('payroll.charges') ? 'on' : '' }}" href="{{ route('payroll.charges') }}">Staff charges</a>
    <a class="{{ request()->routeIs('payroll.rates') ? 'on' : '' }}" href="{{ route('payroll.rates') }}">Statutory rates</a>
-   <a class="{{ request()->routeIs('payroll.components') ? 'on' : '' }}" href="{{ route('payroll.components') }}">Pay components</a></details>@endif</div></details>@endif
- @if($u->allows('customers.view'))<details class="sec" {{ request()->routeIs('customers.*', 'programs.*', 'loyalty.*') ? 'open' : '' }}><summary><span class="ic">&amp;</span>CRM</summary><div class="sub"><a class="{{ request()->routeIs('mdash.show') && request()->route('module') === 'crm' ? 'on' : '' }}" href="{{ route('mdash.show','crm') }}">▮ Dashboard &amp; analytics</a>
+   <a class="{{ request()->routeIs('payroll.components') ? 'on' : '' }}" href="{{ route('payroll.components') }}">Pay components</a>
+   <a class="{{ request()->routeIs('incentives.*') ? 'on' : '' }}" href="{{ route('incentives.index') }}">Incentive programs</a></details>@endif</div></details>@endif
+ @if($u->allows('customers.view'))<details class="sec" {{ request()->routeIs('customers.*', 'programs.*', 'loyalty.*', 'fb.*') ? 'open' : '' }}><summary><span class="ic">&amp;</span>CRM</summary><div class="sub"><a class="{{ request()->routeIs('mdash.show') && request()->route('module') === 'crm' ? 'on' : '' }}" href="{{ route('mdash.show','crm') }}">▮ Dashboard &amp; analytics</a>
    <a class="{{ request()->routeIs('customers.index', 'customers.show', 'customers.new', 'customers.edit') ? 'on' : '' }}" href="{{ route('customers.index') }}">Directory</a>
    <a class="{{ request()->routeIs('customers.duplicates') ? 'on' : '' }}" href="{{ route('customers.duplicates') }}">Duplicates</a>
+   <a class="{{ request()->routeIs('fb.*') ? 'on' : '' }}" href="{{ route('fb.index') }}">Guest feedback</a>
    @if($u->allows('customers.manage'))<a class="{{ request()->routeIs('customers.import.form', 'customers.import') ? 'on' : '' }}" href="{{ route('customers.import.form') }}">Import</a>@endif
    <a class="{{ request()->routeIs('customers.retention') ? 'on' : '' }}" href="{{ route('customers.retention') }}">Retention review</a>
    <a class="{{ request()->routeIs('programs.account*') ? 'on' : '' }}" href="{{ route('programs.accounts') }}">Corporate accounts</a>
@@ -130,7 +132,9 @@ table.dataTable th.dt-right,table.dataTable td.dt-right,table.dataTable th.n,tab
    <a class="{{ request()->routeIs('bq.analytics') ? 'on' : '' }}" href="{{ route('bq.analytics') }}">Reservation analytics</a>
    <a class="{{ request()->routeIs('bq.activity') ? 'on' : '' }}" href="{{ route('bq.activity') }}">Reservation activity</a>
    <a class="{{ request()->routeIs('bq.events', 'bq.event', 'bq.event.new', 'bq.event.edit', 'bq.invoice') ? 'on' : '' }}" href="{{ route('bq.events') }}">Events</a>
+   <a class="{{ request()->routeIs('bq.event.ticketed*') ? 'on' : '' }}" href="{{ route('bq.event.ticketed') }}">New ticketed event</a>
    <a class="{{ request()->routeIs('bq.online*') ? 'on' : '' }}" href="{{ route('bq.online') }}">Online booking</a>
+   <a class="{{ request()->routeIs('bq.tickets.designs*') ? 'on' : '' }}" href="{{ route('bq.tickets.designs') }}">Ticket designs</a>
    <a class="{{ request()->routeIs('bq.deposits*') ? 'on' : '' }}" href="{{ route('bq.deposits') }}">Deposit rules</a>
    <a class="{{ request()->routeIs('bq.message*') ? 'on' : '' }}" href="{{ route('bq.messages') }}">Guest messages</a>
    <a class="{{ request()->routeIs('bq.setup') ? 'on' : '' }}" href="{{ route('bq.setup') }}">Setup</a>
@@ -153,7 +157,7 @@ table.dataTable th.dt-right,table.dataTable td.dt-right,table.dataTable th.n,tab
      <a class="{{ request()->routeIs('ops.diagnostics') ? 'on' : '' }}" href="{{ route('ops.diagnostics') }}">Diagnostics</a></details>@endif
    @if($u->allows('audit.view'))<a class="{{ request()->routeIs('audit') ? 'on' : '' }}" href="{{ route('audit') }}">Audit log</a>@endif
    @if($u->allows('settings.manage'))<a class="{{ request()->routeIs('settings') ? 'on' : '' }}" href="{{ route('settings') }}">Settings</a>@endif
-   @if($u->allows('access.view'))<a class="{{ request()->routeIs('access.*') ? 'on' : '' }}" href="{{ route('access.index') }}">Access control</a>@endif
+   @if($u->allows('access.view'))<a class="{{ request()->routeIs('access.*') ? 'on' : '' }}" href="{{ route('access.grid') }}">Access control</a>@endif
    @if($u->allows('config.view'))<a class="{{ request()->routeIs('imports.*') ? 'on' : '' }}" href="{{ route('imports.index') }}">Imports</a>@endif
    <a class="{{ request()->is('account/mfa*') ? 'on' : '' }}" href="/account/mfa">Two-step sign-in</a>
    @if($u->allows('documents.manage'))<a class="{{ request()->routeIs('doctpl.*') ? 'on' : '' }}" href="{{ route('doctpl.index') }}">Document templates</a>@endif
@@ -171,7 +175,7 @@ table.dataTable th.dt-right,table.dataTable td.dt-right,table.dataTable th.n,tab
 @if($__notice)<div class="flash warn" role="status"><b>Maintenance:</b> {{ $__notice }}</div>@endif
 @if(session('ok'))<div class="flash ok">{{ session('ok') }}</div>@endif
 @if(session('warn'))<div class="flash warn">{{ session('warn') }}</div>@endif
-@if(session('token'))<div class="flash token"><b>Site token for {{ session('token.site') }} — copy it now, it is shown once:</b><br><code>{{ session('token.value') }}</code><br><small>Put it in the POS .env as POS_SYNC_TOKEN. Anyone holding it can send data as this site; rotate it if it leaks.</small></div>@endif
+@if(session('token'))<div class="flash token"><b>Site token for {{ session('token.site') }} — copy it now, it is shown once:</b><br><code>{{ session('token.value') }}</code><br><small>Enter it where the till asks for the site token. Anyone holding it can send data as this site; rotate it if it leaks.</small></div>@endif
 @if($errors->any())<div class="flash bad">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
 @php($lic = \App\Services\LicenseGate::status())
 @if($lic['message'] && auth()->check())<div class="flash {{ in_array($lic['state'], ['expired','invalid','revoked','missing']) ? 'bad' : 'warn' }}">{{ $lic['message'] }}</div>@endif

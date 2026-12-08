@@ -62,7 +62,7 @@ class HealthService
         $pending = $files->diff($ran);
 
         return $pending->isEmpty() ? $this->c('Migrations', 'ok', 'All '.$files->count().' migrations have run.')
-            : $this->c('Migrations', 'fail', $pending->count().' migration(s) have not run: '.$pending->take(3)->implode(', ').($pending->count() > 3 ? '…' : '').'. Run php artisan migrate.');
+            : $this->c('Migrations', 'fail', $pending->count().' migration(s) have not run: '.$pending->take(3)->implode(', ').($pending->count() > 3 ? '…' : '').'. Ask your administrator to finish the update.');
     }
 
     private function check_queue(): array

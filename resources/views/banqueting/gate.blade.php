@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('title', 'Gate · '.$e->number)
+@push('head')<link rel="manifest" href="{{ route('bq.gate.manifest', $e) }}" crossorigin="use-credentials"><meta name="theme-color" content="#21594d"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">@endpush
 @section('content')
 @php($local = fn ($d) => $d?->copy()->setTimezone($tz))
 <div class="toolbar"><div><h1>Gate</h1><p class="sub" style="margin:0"><a href="{{ route('bq.tickets', $e) }}">{{ $e->name }}</a> · {{ $local($e->starts_at)->format('D j M, H:i') }}</p></div><a class="btn" href="{{ route('bq.tickets', $e) }}">Back to tickets</a></div>
@@ -23,7 +24,7 @@ function show(cls,title,msg){res.className='gres '+cls;res.innerHTML='<b></b><sp
 function send(code){code=(code||'').trim();if(!code||busy)return;if(code===last&&Date.now()-lastAt<3000)return;busy=true;last=code;lastAt=Date.now();
  var b=new URLSearchParams();b.set('code',code);b.set('_token',tok);if(document.getElementById('force').checked)b.set('force','1');
  fetch(url,{method:'POST',headers:{'Accept':'application/json'},body:b}).then(function(r){return r.json();}).then(function(j){
-  var t=j.ticket||{},who=(t.holder?t.holder+' · ':'')+(t.type||'');
+  var t=j.ticket||{},who=(t.holder?t.holder+' · ':'')+(t.type||'')+(t.kind==='voucher'&&t.voucher_left_cents?' · voucher '+(t.voucher_left_cents/100).toFixed(2)+' to spend':'');
   if(j.result==='admitted'){show('ok','ADMIT',who);beep(true);var a=document.getElementById('adm');a.textContent=j.admitted;document.getElementById('sold').textContent=j.sold;document.getElementById('left').textContent=j.sold-j.admitted;}
   else if(j.result==='used'){show('warn','ALREADY USED',(who?who+' — ':'')+j.message);beep(false);}
   else{show('bad',({void:'VOID',unknown:'NOT FOUND',other_event:'WRONG EVENT',too_early:'TOO EARLY',too_late:'EVENT OVER'})[j.result]||'ERROR',j.message||'');beep(false);}
@@ -38,5 +39,6 @@ cam.addEventListener('click',function(){
   (function loop(){if(!stream)return;det.detect(vid).then(function(c){if(c.length)send(c[0].rawValue);}).catch(function(){}).then(function(){setTimeout(loop,250);});})();
  }).catch(function(){note.style.display='block';note.textContent='The camera could not be opened. Check the browser permission.';});});
 })();
+if('serviceWorker' in navigator){navigator.serviceWorker.register('{{ asset('gate-sw.js') }}',{scope:'{{ rtrim(dirname(route('bq.gate', $e, false)), '/') }}/'}).catch(function(){});}
 </script>
 @endsection

@@ -52,10 +52,10 @@ class GoLiveService
         $add = function (string $key, string $title, string $status, string $detail) use (&$c) {
             $c[] = ['key' => $key, 'title' => $title, 'status' => $status, 'detail' => $detail];
         };
-        $add('env', 'Production environment', app()->environment('production') ? 'pass' : 'fail', 'APP_ENV is "'.app()->environment().'".');
-        $add('debug', 'Debug mode off', config('app.debug') ? 'fail' : 'pass', config('app.debug') ? 'APP_DEBUG is on: errors would show internals.' : 'APP_DEBUG is off.');
-        $add('key', 'Application key set', config('app.key') ? 'pass' : 'fail', config('app.key') ? 'Set (keep a copy apart from backups).' : 'APP_KEY is empty.');
-        $add('https', 'Served over https', str_starts_with((string) config('app.url'), 'https://') ? 'pass' : 'fail', 'APP_URL is '.config('app.url').'.');
+        $add('env', 'Production environment', app()->environment('production') ? 'pass' : 'fail', 'The system is running in "'.app()->environment().'" mode; it must be "production" for a live site.');
+        $add('debug', 'Debug mode off', config('app.debug') ? 'fail' : 'pass', config('app.debug') ? 'Debug mode is on: error pages would show internals. Ask your administrator to turn it off.' : 'Debug mode is off.');
+        $add('key', 'Application key set', config('app.key') ? 'pass' : 'fail', config('app.key') ? 'Set (keep a copy apart from backups).' : 'The application key is empty. Ask your administrator to set it.');
+        $add('https', 'Served over https', str_starts_with((string) config('app.url'), 'https://') ? 'pass' : 'fail', 'The site address is '.config('app.url').'.');
         $add('cookie_secure', 'Session cookie is secure', config('session.secure') ? 'pass' : 'fail', config('session.secure') ? 'SESSION_SECURE_COOKIE is on.' : 'Set SESSION_SECURE_COOKIE=true.');
         $add('cookie_http_only', 'Session cookie not readable by scripts', config('session.http_only') ? 'pass' : 'fail', 'SESSION_HTTP_ONLY is '.(config('session.http_only') ? 'on' : 'off').'.');
         $add('session_encrypt', 'Session contents encrypted', config('session.encrypt') ? 'pass' : 'warn', config('session.encrypt') ? 'On.' : 'SESSION_ENCRYPT=true is recommended.');

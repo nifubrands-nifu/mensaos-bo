@@ -32,8 +32,8 @@ class FinanceCloseController extends Controller
 
         return view('finclose.tax', ['codes' => TaxCode::orderBy('kind')->orderBy('code')->get(), 'edit' => $r->filled('edit') ? TaxCode::find((int) $r->query('edit')) : null, 'kinds' => TaxService::KINDS,
             'etims' => ['enabled' => (bool) \App\Models\Setting::get('etims_enabled'), 'url' => \App\Models\Setting::get('etims_url'), 'tin' => \App\Models\Setting::get('etims_tin'), 'branch' => \App\Models\Setting::get('etims_branch') ?: '00',
-                'item_class' => \App\Models\Setting::get('etims_item_class'), 'key_set' => (string) \App\Models\Setting::get('etims_cmc_key') !== '', 'ready' => $this->etims->enabled()],
-            'invoices' => $invoices, 'subs' => $subs, 'suppliers' => \App\Models\Supplier::whereIn('id', $invoices->pluck('supplier_id'))->get()->keyBy('id')]);
+                'item_class' => \App\Models\Setting::get('etims_item_class'), 'auto' => $this->etims->auto(), 'key_set' => (string) \App\Models\Setting::get('etims_cmc_key') !== '', 'ready' => $this->etims->enabled()],
+            'events' => \App\Models\EtimsEvent::orderByDesc('id')->limit(80)->get(), 'invoices' => $invoices, 'subs' => $subs, 'suppliers' => \App\Models\Supplier::whereIn('id', $invoices->pluck('supplier_id'))->get()->keyBy('id')]);
     }
 
     public function saveTaxCode(Request $r)
@@ -48,9 +48,22 @@ class FinanceCloseController extends Controller
     public function saveEtims(Request $r)
     {
         return $this->guard(function () use ($r) {
-            $this->etims->saveSettings($r->user(), $r->only(['etims_url', 'etims_tin', 'etims_branch', 'etims_item_class', 'etims_cmc_key']) + ['etims_enabled' => $r->boolean('etims_enabled')]);
+            $this->etims->saveSettings($r->user(), $r->only(['etims_url', 'etims_tin', 'etims_branch', 'etims_item_class', 'etims_cmc_key']) + ['etims_enabled' => $r->boolean('etims_enabled'), 'etims_auto' => $r->boolean('etims_auto')]);
 
             return redirect()->route('finclose.tax')->with('ok', 'eTIMS settings saved.');
+        });
+    }
+
+    /** Send every sale or refund still waiting or refused. */
+    public function sendEtimsEvents(Request $r, \App\Services\EtimsSales $sales)
+    {
+        return $this->guard(function () use ($r, $sales) {
+            if (! $this->etims->enabled()) {
+                throw new \App\Support\ApiError('eTIMS is not set up. Enter the gateway address and your PIN first.', 'BAD_STATE', 409);
+            }
+            $n = $sales->sendPending();
+
+            return back()->with('ok', $n['sent'].' reported to eTIMS'.($n['failed'] ? ', '.$n['failed'].' still not accepted (see the list).' : '.'));
         });
     }
 

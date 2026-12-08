@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\EmployeeAssignment;
 use App\Models\EmployeeDocument;
 use App\Models\JobTitle;
+use App\Models\Setting;
 use App\Models\PosRoleTemplate;
 use App\Models\Site;
 use App\Models\User;
@@ -167,7 +168,83 @@ class HrService
 
     public function saveTitle(User $by, ?JobTitle $t, array $in): JobTitle
     {
-        return $this->saveNamed($by, $t, new JobTitle, $in, 'job_title');
+        $title = $this->saveNamed($by, $t, new JobTitle, $in, 'job_title');
+        if (array_key_exists('pos_home', $in) || array_key_exists('pos_role_template_id', $in) || array_key_exists('pos_menu_present', $in)) {
+            $this->saveTitleRights($by, $title, $in);
+        }
+
+        return $title;
+    }
+
+    /** Who may settle bills at the till: one cashier per shift by default; the Back Office can allow more, and lets managers settle too. */
+    public function saveSettlement(User $by, array $in): void
+    {
+        $this->need($by, 'hr.approve');
+        Setting::put('pos_multi_cashier', filter_var($in['multi'] ?? false, FILTER_VALIDATE_BOOLEAN) ? '1' : '0');
+        Setting::put('pos_managers_settle', filter_var($in['managers'] ?? false, FILTER_VALIDATE_BOOLEAN) ? '1' : '0');
+        Audit::record('pos.settlement', 'setting', 0, null, ['multi' => Setting::get('pos_multi_cashier'), 'managers' => Setting::get('pos_managers_settle')]);
+    }
+
+    public function restoreBase(User $by): int
+    {
+        $this->need($by, 'hr.approve');
+
+        return BaseDesignations::ensure();
+    }
+
+    /** What a designation gives at the till: default rights, the opening screen, and the advanced-menu buttons. Approvers only: it hands out rights. */
+    /**
+     * The till's advanced menu for a designation, one click at a time. $what: a button id, a section name (Team, Guests, Service, Payment, Bottom bar),
+     * "all" (the full menu, as far as the rights allow) or "home:<screen>". Personal page always stays.
+     *
+     * @return array{menu: list<string>|null, home: string}
+     */
+    public function setMenu(User $by, JobTitle $title, string $what, ?bool $on = null): array
+    {
+        $this->need($by, 'hr.approve');
+        $title = JobTitle::lockForUpdate()->findOrFail($title->id);
+        $before = $title->only(['pos_home', 'pos_menu']);
+        $all = array_keys(BaseDesignations::MENU);
+        if (str_starts_with($what, 'home:')) {
+            $home = substr($what, 5);
+            isset(BaseDesignations::HOMES[$home]) || $this->fail('home', 'Choose the screen the till opens on.');
+            $title->update(['pos_home' => $home]);
+        } elseif ($what === 'all') {
+            $title->update(['pos_menu' => null]);
+        } elseif ($what === 'limit') {   // limited to the Team section; the rest is then added click by click
+            $title->update(['pos_menu' => array_keys(BaseDesignations::MENU_SECTIONS['Team'])]);
+        } else {
+            $ids = isset(BaseDesignations::MENU_SECTIONS[$what]) ? array_keys(BaseDesignations::MENU_SECTIONS[$what]) : (isset(BaseDesignations::MENU[$what]) ? [$what] : $this->fail('id', 'Unknown button.'));
+            $cur = is_array($title->pos_menu) ? array_values(array_intersect($all, $title->pos_menu)) : $all;   // "everything" becomes an explicit list the first time one button is switched off
+            $cur = $on ? array_values(array_unique(array_merge($cur, $ids))) : array_values(array_diff($cur, $ids));
+            $cur = array_values(array_unique(array_merge(['team.personal_page'], $cur)));
+            sort($cur);
+            $title->update(['pos_menu' => count(array_diff($all, $cur)) === 0 ? null : $cur]);
+        }
+        Audit::record('job_title.pos_menu', 'job_title', $title->id, $before, $title->only(['pos_home', 'pos_menu']));
+
+        return ['menu' => $title->pos_menu, 'home' => $title->pos_home ?: 'menu'];
+    }
+
+    private function saveTitleRights(User $by, JobTitle $title, array $in): void
+    {
+        $this->need($by, 'hr.approve');
+        $tplId = ($in['pos_role_template_id'] ?? '') === '' ? null : (int) $in['pos_role_template_id'];
+        if ($tplId && ! PosRoleTemplate::whereKey($tplId)->exists()) {
+            $this->fail('pos_role_template_id', 'Choose a till role from the list.');
+        }
+        $home = (string) ($in['pos_home'] ?? 'menu');
+        if (! isset(BaseDesignations::HOMES[$home])) {
+            $this->fail('pos_home', 'Choose the screen the till opens on.');
+        }
+        $menu = null;
+        if (($in['pos_menu_mode'] ?? 'all') === 'limited') {
+            $menu = array_values(array_intersect(array_keys(BaseDesignations::MENU), array_map('strval', (array) ($in['pos_menu'] ?? []))));
+            $menu = array_values(array_unique(array_merge(['team.personal_page'], $menu)));   // everyone keeps their personal page
+        }
+        $before = $title->only(['pos_role_template_id', 'pos_home', 'pos_menu']);
+        $title->update(['pos_role_template_id' => $tplId, 'pos_home' => $home, 'pos_menu' => $menu]);
+        Audit::record('job_title.pos_rights', 'job_title', $title->id, $before, $title->only(['pos_role_template_id', 'pos_home', 'pos_menu']));
     }
 
     private function saveNamed(User $by, $row, $blank, array $in, string $what)
@@ -295,18 +372,43 @@ class HrService
             if ($e) {
                 $this->mine($by, $e);
                 $before = $e->only(array_keys($data));
+                $oldTitle = $e->job_title_id;
                 $e->update($data);
+                $this->followTitle($by, $e, $oldTitle);
                 Audit::record('employee.update', 'employee', $e->id, $before, $data);
 
                 return $e;
             }
             $e = Employee::create($data + ['status' => 'pending']);
             $e->update(['number' => $this->nextEmployeeNumber($data['department_id'], $e->id)]);
+            $this->followTitle($by, $e, null);
             EmployeeAssignment::create(['employee_id' => $e->id, 'site_id' => $siteId, 'job_title_id' => $title, 'is_primary' => true, 'starts_on' => $start ?: $this->today()]);
             Audit::record('employee.create', 'employee', $e->id, null, ['number' => $e->number, 'name' => $data['display_name'], 'site' => $siteId], null, $siteId);
 
             return $e;
         });
+    }
+
+    /**
+     * A designation carries default till rights. A person with no till role of their own, or still on the previous designation's default, takes the new
+     * designation's. A manager-level role is only handed out by an approver, like any other manager-level change.
+     */
+    private function followTitle(User $by, Employee $e, ?int $oldTitleId): void
+    {
+        if (! $e->job_title_id) {
+            return;
+        }
+        $new = JobTitle::whereKey($e->job_title_id)->value('pos_role_template_id');
+        $old = $oldTitleId ? JobTitle::whereKey($oldTitleId)->value('pos_role_template_id') : null;
+        if (! $new || ($e->pos_role_template_id && (int) $e->pos_role_template_id !== (int) $old) || (int) $e->pos_role_template_id === (int) $new) {
+            return;
+        }
+        $t = PosRoleTemplate::find($new);
+        if (! $t || ($t->pos_role === 'manager' && ! $by->allows('hr.approve'))) {
+            return;
+        }
+        $e->update(['pos_role_template_id' => $t->id]);
+        Audit::record('employee.pos_template', 'employee', $e->id, ['template' => $old], ['template' => $t->id], 'Followed the designation');
     }
 
     // ---------------------------------------------------------------- assignments (movers)
@@ -416,6 +518,7 @@ class HrService
             }
             $e->update($patch);
             Audit::record("employee.$action", 'employee', $e->id, $before, ['status' => $move[1]] + ($end ? ['end_date' => $end] : []), $reason ?: null);
+            app(HouseAccounts::class)->followStatus($e->refresh(), $action, $by);   // their staff house accounts switch off (and back on after a suspension)
 
             return $e;
         });
@@ -524,7 +627,7 @@ class HrService
         if ($e->end_date && $e->end_date->format('Y-m-d') < $today) {
             $why[] = 'End date has passed';
         }
-        $t = $e->pos_role_template_id ? PosRoleTemplate::find($e->pos_role_template_id) : null;
+        $t = BaseDesignations::templateFor($e);
         if (! $t) {
             $why[] = 'No POS role template';
         } elseif (! $t->is_active) {
@@ -558,9 +661,13 @@ class HrService
         $dept = fn ($id) => ($d = $depts[$id] ?? null) ? ['code' => (string) $d->code, 'name' => $d->name] : null;
         $staff = [];
         foreach (Employee::whereIn('id', $ids)->orderBy('id')->get() as $e) {
-            $t = $tpl[$e->pos_role_template_id] ?? null;
+            $t = ($e->pos_role_template_id ? ($tpl[$e->pos_role_template_id] ?? null) : null) ?? BaseDesignations::templateFor($e);
             $ok = ! $this->accessBlockers($e, $site->id);
-            $staff[] = ['code' => $e->number, 'name' => $e->display_name, 'role' => $t?->pos_role ?? 'server', 'permissions' => $ok ? PosPermissions::effective('employee', $e->id, $t) : [], 'pin_hash' => $ok ? $e->pin_hash : null, 'is_active' => $ok, 'department' => $dept($e->department_id)];
+            $screen = BaseDesignations::screenFor($e);
+            $staff[] = ['code' => $e->number, 'name' => $e->display_name, 'role' => $t?->pos_role ?? 'server', 'permissions' => $ok ? PosPermissions::effective('employee', $e->id, $t) : [], 'pin_hash' => $ok ? $e->pin_hash : null, 'is_active' => $ok, 'department' => $dept($e->department_id),
+                'home' => $screen['home'], 'menu' => $screen['menu'],
+                'settle_extra' => $ok && Setting::get('pos_multi_cashier') === '1',
+                'settle_override' => $ok && Setting::get('pos_managers_settle') !== '0' && ($t?->pos_role === 'manager')];
         }
 
         // Back Office users who may sign in at a till (the default Admin, and anyone created with POS access): a PIN, and for Admin-style

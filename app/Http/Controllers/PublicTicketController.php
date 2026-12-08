@@ -42,6 +42,9 @@ class PublicTicketController extends Controller
         $this->tickets->releaseExpired($e->id);
         $types = TicketType::where('event_id', $e->id)->where('is_active', true)->orderBy('price_cents')->orderBy('id')->get()->map(function (TicketType $t) {
             $t->left = max(0, $t->capacity - $this->tickets->sold($t));
+            $all = $this->tickets->eventLeft(Event::find($t->event_id));
+            $all === null || $t->left = min($t->left, $all);
+            $t->items = \App\Models\TicketPackageItem::where('ticket_type_id', $t->id)->orderBy('sort')->get();
             $t->on_sale = (! $t->sales_start || $t->sales_start->lte(now())) && (! $t->sales_end || $t->sales_end->gte(now()));
 
             return $t;
@@ -84,5 +87,14 @@ class PublicTicketController extends Controller
         $o = $this->pay->refresh($this->order($this->site($code), $token));
 
         return response()->json(['status' => $o->status, 'failure' => $o->status === 'pending' ? null : $o->failure])->header('Cache-Control', 'no-store');
+    }
+
+    /** The PDF tickets of a paid order, for the buyer's secret link (this is what WhatsApp fetches). */
+    public function pdf(string $code, string $token)
+    {
+        $site = $this->site($code);
+        $o = TicketOrder::where('site_id', $site->id)->where('public_token', $token)->where('status', 'paid')->firstOrFail();
+
+        return response(app(\App\Services\TicketDelivery::class)->pdf($o), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="Tickets-'.$o->number.'.pdf"', 'Cache-Control' => 'private, max-age=0']);
     }
 }

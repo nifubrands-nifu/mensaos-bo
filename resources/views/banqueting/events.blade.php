@@ -3,7 +3,7 @@
 @section('content')
 @php($chip = ['enquiry' => 'info', 'quoted' => 'warn', 'confirmed' => 'ok', 'completed' => 'mute', 'invoiced' => 'mute', 'cancelled' => 'bad'])
 <div class="toolbar"><div><h1>Events &amp; banqueting</h1><p class="sub" style="margin:0">Enquiry, quotation, confirmation against a deposit, the day, then one invoice. Ticketed events sell entrance tickets and scan them at the gate.</p></div>
-<div class="pills">@if($can)<a class="btn" href="{{ request()->fullUrlWithQuery(['csv' => 1]) }}">CSV</a><a class="btn primary" href="{{ route('bq.event.new') }}">+ New event</a>@endif</div></div>
+<div class="pills">@if($can)<a class="btn" href="{{ request()->fullUrlWithQuery(['csv' => 1]) }}">CSV</a><a class="btn primary" href="{{ route('bq.event.ticketed') }}">🎟 + New ticketed event</a><a class="btn" href="{{ route('bq.event.new') }}">+ New banquet / private event</a>@endif</div></div>
 @if(session('ok'))<div class="flash ok">{{ session('ok') }}</div>@endif
 <div class="kpis">
 <div class="kpi"><div><small>Coming up</small><b>{{ $rows->filter(fn ($e) => $e->starts_at->gte(now()) && in_array($e->status, ['quoted', 'confirmed']))->count() }}</b></div><i>▦</i></div>

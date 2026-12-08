@@ -11,5 +11,7 @@
 <tr><th colspan="4" class="n">Total</th><th class="n" colspan="2">{{ $m($inv->total_cents) }}</th></tr>
 <tr><td colspan="4" class="n">Deposits and payments received</td><td class="n" colspan="2">{{ $m($inv->deposits_applied_cents) }}</td></tr>
 <tr><th colspan="4" class="n">Balance charged to the corporate account</th><th class="n" colspan="2">{{ $m($inv->charged_to_account_cents) }}</th></tr></tbody></table>
+@php($etx = \App\Models\EtimsEvent::where('doc_type', 'event_invoice')->where('doc_id', $inv->id)->first())
+@if($etx)<p class="muted">eTIMS: {{ $etx->status }}@if($etx->cu_invoice_no) · KRA invoice {{ $etx->cu_invoice_no }}@endif @if($etx->error)· {{ $etx->error }}@endif</p>@endif
 <p class="mt">@include('documents._print', ['type' => 'event_invoice', 'id' => $inv->id]) <a class="btn" href="{{ route('bq.event', $e) }}">Back to event</a></p></div>
 @endsection

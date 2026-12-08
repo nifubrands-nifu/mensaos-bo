@@ -2,7 +2,7 @@
 @section('title', 'Import from POS')
 @section('content')
 <h1>Import the menu from a POS</h1>
-<p class="sub">A one-time move of the menu a POS already has into the Back Office: size scales, modifier groups, price lists, the category tree, items and prices. On the POS run <code>php artisan sync:export-catalog</code>, then paste the file's contents here (or upload it). Anything already here is left alone, so it is safe to run again. After importing, review the <a href="{{ route('config.index', 'category') }}">categories</a> and <a href="{{ route('config.index', 'item') }}">items</a>, then publish a package.</p>
+<p class="sub">A one-time move of the menu a POS already has into the Back Office: size scales, modifier groups, price lists, the category tree, items and prices. Export the menu file from the POS (your installer or administrator can do this), then paste its contents here or upload it. Anything already here is left alone, so it is safe to run again. After importing, review the <a href="{{ route('config.index', 'category') }}">categories</a> and <a href="{{ route('config.index', 'item') }}">items</a>, then publish a package.</p>
 @if($result)<div class="card"><h2>Result</h2>
 <p>Created: {{ $result['created']['size_scales'] ?? 0 }} size scales, {{ $result['created']['modifier_groups'] ?? 0 }} modifier groups, {{ $result['created']['price_lists'] }} price lists, {{ $result['created']['categories'] }} categories, {{ $result['created']['items'] }} items, {{ $result['created']['prices'] }} prices.</p>
 @if($result['skipped'])<p><b>Not imported ({{ count($result['skipped']) }}):</b></p><ul>@foreach(array_slice($result['skipped'], 0, 50) as $s)<li>{{ $s }}</li>@endforeach</ul>@endif</div>@endif

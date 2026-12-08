@@ -115,11 +115,15 @@ class ReportsHouseTest extends TestCase
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('employee', $e->errors());
         }
-        $this->actingAs($o)->post('/house/staff', ['names' => "Kerry\nJames\nkerry"])->assertRedirect();
+        $hr = app(\App\Services\HrService::class);
+        $title = $hr->saveTitle($o, null, ['name' => 'Waiter']);
+        $k = $hr->save($o, null, ['first_name' => 'Kerry', 'last_name' => 'Mwangi', 'job_title_id' => $title->id, 'site_id' => $site->id]);
+        $j = $hr->save($o, null, ['first_name' => 'James', 'last_name' => 'Otieno', 'job_title_id' => $title->id, 'site_id' => $site->id]);
+        $this->actingAs($o)->post('/house/staff', ['employees' => [$k->number, $j->number, $k->number]])->assertRedirect();
         $this->assertSame(2, \App\Models\ConfigEntry::where('entity', 'house_account')->whereJsonContains('data->kind', 'staff')->count());
-        $this->actingAs($o)->post('/house/staff', ['names' => 'Kerry']);   // already has one: skipped
+        $this->actingAs($o)->post('/house/staff', ['employees' => [$k->number]]);   // already has one: skipped
         $this->assertSame(2, \App\Models\ConfigEntry::where('entity', 'house_account')->whereJsonContains('data->kind', 'staff')->count());
-        $kerry = \App\Models\ConfigEntry::where('entity', 'house_account')->where('name', 'Kerry')->firstOrFail();
+        $kerry = \App\Models\ConfigEntry::where('entity', 'house_account')->where('name', 'Kerry Mwangi')->firstOrFail();
 
         $this->push($token, [
             $this->ev('house.entry:1', 'house.charge', ['entry_id' => 1, 'account_code' => $kerry->code, 'account_name' => 'Kerry', 'kind' => 'staff', 'employee' => 'Kerry', 'amount_cents' => 1500, 'order_id' => 7, 'at' => '2026-11-02T10:00:00Z']),

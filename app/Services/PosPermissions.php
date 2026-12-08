@@ -50,9 +50,15 @@ class PosPermissions
     }
 
     /** Screen group of a permission, from its code. */
+    /** Operations that can lose money or hide a mistake: void, cancel, split, move, merge, reprint. They sit together so they are easy to find and review. */
+    public const SENSITIVE = ['ORDER_VOID', 'F_DP', 'F_CCB', 'F_DCO', 'F_STRN', 'F_REP', 'PAYMENT_CANCEL', 'ORDER_CLOSE_UNPAID', 'REFUND', 'ORDER_SPLIT', 'F_COW', 'F_CMP', 'F_OMO', 'ORDER_MERGE', 'BILL_REPRINT', 'F_ID', 'CASH_NO_SALE'];
+
+    public const SENSITIVE_GROUP = 'Sensitive operations (void, cancel, split, move, merge, reprint)';
+
     public static function group(string $code): string
     {
         return match (true) {
+            in_array($code, self::SENSITIVE, true) => self::SENSITIVE_GROUP,
             str_starts_with($code, 'F_') => 'Orders',
             str_starts_with($code, 'ORDER_'), str_starts_with($code, 'PAYMENT_') => 'Orders and payments',
             str_starts_with($code, 'CASH_'), $code === 'SHIFT_CARRY_ORDERS' => 'Till and cash',
@@ -72,6 +78,10 @@ class PosPermissions
             $out[self::group($c)][] = $c;
         }
         ksort($out);
+        if (isset($out[self::SENSITIVE_GROUP])) {   // first, in the order above, so the risky ones are at the top
+            $s = array_values(array_intersect(self::SENSITIVE, $out[self::SENSITIVE_GROUP]));
+            $out = [self::SENSITIVE_GROUP => $s] + $out;
+        }
 
         return $out;
     }

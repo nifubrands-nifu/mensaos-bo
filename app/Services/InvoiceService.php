@@ -40,7 +40,7 @@ class InvoiceService
     }
 
     /** @param list<array{purchase_order_line_id: mixed, qty: mixed, unit_cost: mixed}> $lines */
-    public function enter(User $by, PurchaseOrder $po, string $no, string $date, mixed $statedTotal, array $lines, array $adjustments = []): SupplierInvoice
+    public function enter(User $by, PurchaseOrder $po, string $no, string $date, mixed $statedTotal, array $lines, array $adjustments = [], ?string $supplierCuNo = null): SupplierInvoice
     {
         if (! $by->allows('purchasing.manage')) {
             throw new ApiError('You are not allowed to do that.', 'FORBIDDEN', 403);
@@ -64,7 +64,7 @@ class InvoiceService
         $tol = (float) config('backoffice.invoice_price_tolerance_pct', 2.0);
 
         try {
-            return DB::transaction(function () use ($by, $po, $no, $date, $statedTotal, $lines, $tol, $adjustments) {
+            return DB::transaction(function () use ($by, $po, $no, $date, $statedTotal, $lines, $tol, $adjustments, $supplierCuNo) {
                 $po = PurchaseOrder::with(['lines.item', 'supplier'])->lockForUpdate()->findOrFail($po->id);
                 if (! in_array($po->status, ['partially_received', 'received', 'closed'], true)) {
                     throw new ApiError('Goods must have been received on the order before it can be invoiced.', 'BAD_STATE', 409);
@@ -125,7 +125,7 @@ class InvoiceService
                 }
                 $inv = SupplierInvoice::create(['supplier_id' => $po->supplier_id, 'purchase_order_id' => $po->id, 'site_id' => $po->site_id, 'invoice_no' => $no, 'invoice_date' => $date,
                     'due_date' => SupplierTerms::dueDate($po->supplier, $date), 'stated_total_cents' => $stated, 'lines_total_cents' => $total, 'adjustments_total_cents' => $adjTotal,
-                    'status' => 'entered', 'exceptions' => $ex ?: null, 'entered_by' => $by->id]);
+                    'status' => 'entered', 'exceptions' => $ex ?: null, 'entered_by' => $by->id, 'supplier_cu_no' => ($c = trim((string) $supplierCuNo)) !== '' ? mb_substr($c, 0, 60) : null]);
                 foreach ($clean as $c) {
                     $inv->lines()->create($c);
                 }
@@ -212,6 +212,7 @@ class InvoiceService
             $before = ['status' => $inv->status];
             $inv->update($upd);
             $action === 'approve' && app(PurchaseAdjustmentService::class)->capitalise($by, $inv);
+            $action === 'approve' && app(EtimsService::class)->autoReport($by, $inv);   // an approved purchase goes to eTIMS by itself when eTIMS is on
             Audit::record("invoice.$action", 'supplier_invoice', $inv->id, $before, ['status' => $to, 'exceptions' => count($inv->exceptions ?? [])], $reason ?: null, $inv->site_id);
 
             return $inv;

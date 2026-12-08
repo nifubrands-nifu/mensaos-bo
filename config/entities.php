@@ -11,12 +11,13 @@
 return [
     'payment_type' => [
         'label' => 'Payment types', 'singular' => 'payment type', 'scope' => true,
-        'help' => 'Tenders the POS offers at the payment window. Give the POS plugin id when a plugin handles the money (cash, mpesa-daraja, pesapal…). Leave it blank for a tender the cashier records by hand (card slip, voucher, bank transfer): it appears on the POS automatically, with a reference field. Once any payment type is defined here, the POS offers only the types listed.',
+        'help' => 'Tenders the POS offers at the payment window. Give the POS plugin id when a plugin handles the money (cash, mpesa-daraja, pesapal…). Leave it blank for a tender the cashier records by hand (card slip, voucher, bank transfer): it appears on the POS automatically, with a reference field. Once any payment type is defined here, the POS offers only the types listed. To let guests pay with a ticket voucher, a coupon or loyalty points, add a payment type (leave the plugin id blank) and choose what it spends: the cashier types the number, the POS takes the value and the guest pays any remainder by cash, M-Pesa or card.',
         'fields' => [
             'family' => ['label' => 'Tender family', 'type' => 'select', 'options' => ['cash' => 'Cash', 'card' => 'Card', 'mobile_money' => 'Mobile money', 'voucher' => 'Voucher', 'account' => 'Account / room charge', 'other' => 'Other'], 'required' => true],
             'plugin_id' => ['label' => 'POS plugin id (blank = recorded by hand)', 'type' => 'text', 'required' => false],
             'gives_change' => ['label' => 'Gives change', 'type' => 'bool'],
             'requires_reference' => ['label' => 'Needs a reference', 'type' => 'bool'],
+            'redeem' => ['label' => 'Spends stored value (leave blank for ordinary tenders)', 'type' => 'select', 'options' => ['' => 'No - an ordinary payment type', 'voucher' => 'Event ticket voucher (value held in the Back Office)', 'coupon' => 'Coupon (number defined on the POS)', 'points' => 'Loyalty points (member number or phone)']],
             'settlement_group' => ['label' => 'Settlement group', 'type' => 'text'],
         ],
     ],
@@ -53,10 +54,11 @@ return [
     ],
     'service_setting' => [
         'label' => 'Service rules', 'singular' => 'service rule set', 'scope' => true,
-        'help' => 'How tables are served at a site. Courses are OFF by default: Send then sends every new item straight to the kitchen. Switch courses on only for sites that serve in courses (starters, mains, desserts); each guest\'s courses are then fired on their own. "Ask for guests" makes the POS ask how many guests are sitting down as soon as a free table is picked. Keep one active rule set per site.',
+        'help' => 'How tables are served at a site. Courses are OFF by default: Send then sends every new item straight to the kitchen. Switch courses on only for sites that serve in courses (starters, mains, desserts); each guest\'s courses are then fired on their own. "Ask for guests" makes the POS ask how many guests are sitting down as soon as a free table is picked. "Assign tables" is OFF by default: switch it on and managers and supervisors give each waiter tables or a section from the POS (Service > Assign tables to waiters). Keep one active rule set per site.',
         'fields' => [
             'use_courses' => ['label' => 'Serve in courses (items wait until their course is fired)', 'type' => 'bool'],
             'ask_guests' => ['label' => 'Ask how many guests when a table is opened', 'type' => 'bool'],
+            'assign_tables' => ['label' => 'Assign tables or sections to waiters (a waiter then sees only theirs; managers and supervisors see all)', 'type' => 'bool'],
         ],
     ],
     'display_step' => [
@@ -221,10 +223,10 @@ return [
     ],
     'house_account' => [
         'label' => 'House accounts', 'singular' => 'house account', 'scope' => true,
-        'help' => 'Accounts a bill can be settled to without taking money: Staff to pay (an employee\'s debt), Complimentary (given away) and Other. Charges and repayments come back from the POS; see Sales > House accounts. For staff accounts the employee must be named exactly as on the POS.',
+        'help' => 'Accounts a bill can be settled to without taking money: Staff to pay (an employee\'s debt), Complimentary (given away) and Other. Charges and repayments come back from the POS; see Sales > House accounts. For a Staff to pay account choose the employee from the list; the account follows that person to the POS.',
         'fields' => [
             'kind' => ['label' => 'Kind', 'type' => 'select', 'options' => ['staff' => 'Staff to pay', 'complimentary' => 'Complimentary', 'other' => 'Other'], 'required' => true],
-            'employee' => ['label' => 'Employee (POS staff name, for Staff to pay)', 'type' => 'text'],
+            'employee' => ['label' => 'Employee (for Staff to pay)', 'type' => 'select', 'options_from' => 'employee'],
             'debt_limit' => ['label' => 'Limit (blank = none)', 'type' => 'number', 'min' => 0],
             'notes' => ['label' => 'Notes', 'type' => 'text'],
         ],
@@ -281,6 +283,8 @@ return [
             'icon' => ['label' => 'Icon (emoji, optional)', 'type' => 'text'],
             'barcode' => ['label' => 'Barcode (optional)', 'type' => 'text'],
             'allergens' => ['label' => 'Allergens (comma separated)', 'type' => 'text'],
+            'goes_with' => ['label' => 'Goes well with (online ordering suggests these when a guest adds this item)', 'type' => 'multiselect', 'options_from' => 'item'],
+            'pitch' => ['label' => 'Selling line for online ordering (optional, e.g. "Our chef\'s favourite")', 'type' => 'text'],
             'size_scale' => ['label' => 'Size scale (blank = leave as on the POS)', 'type' => 'select', 'options_from' => 'size_scale', 'blank' => 'None / leave as on the POS'],
             'modifier_groups' => ['label' => 'Modifier groups (none = leave as on the POS)', 'type' => 'multiselect', 'options_from' => 'modifier_group'],
             'production_place' => ['label' => 'Production place (required: where it is made. It decides the KOT printer, the kitchen display station and which store its stock comes out of)', 'type' => 'select', 'options_from' => 'production_place', 'required' => true],

@@ -14,6 +14,8 @@
 @if($o->fee_cents)<tr><td>Delivery</td><td style="text-align:right">{{ number_format($o->fee_cents / 100, 2) }}</td></tr>@endif
 <tr><td><b>Total</b></td><td style="text-align:right"><b>{{ $w->site->currency }} {{ number_format($o->total_cents / 100, 2) }}</b></td></tr></table>
 <p class="muted">Payment: {{ explode(' (', \App\Models\Website::PAYMENTS[$o->payment_method])[0] }} — {{ $o->payment_status === 'paid' ? 'paid' : ($o->payment_status === 'pending' ? 'waiting' : ($o->payment_status === 'failed' ? 'failed' : 'pay when you receive it')) }}</p></div>
+@php($fb = \App\Models\FeedbackForm::where('is_active', true)->where(fn ($q) => $q->where('site_id', $w->site_id)->orWhereNull('site_id'))->orderByRaw('site_id is null')->first())
+@if($fb && in_array($o->status, ['completed', 'ready', 'out'], true))<div class="card" style="text-align:center"><b>How was your order?</b><p class="muted" style="margin:4px 0 10px">Rate it in under a minute.</p><a class="btn" style="text-align:center;text-decoration:none" href="{{ route('fb.show', $fb->slug) }}?src=order&ref={{ $o->number }}&s={{ $w->site_id }}">Give feedback</a></div>@endif
 <p><a class="btn" style="text-align:center;text-decoration:none" href="{{ route('web.show', $w->slug) }}">Back to the menu</a></p>
 <script>
 (function(){const L=@json($labels),st=document.getElementById('st'),url=@json(route('web.state',[$w->slug,$o->token]));let cur=@json($o->status.'|'.$o->payment_status);

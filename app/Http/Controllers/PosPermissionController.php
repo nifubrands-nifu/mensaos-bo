@@ -71,6 +71,30 @@ class PosPermissionController extends Controller
         });
     }
 
+    // ---------------------------------------------------------------- the till's advanced menu, per designation
+
+    public function menu(Request $r)
+    {
+        $titles = \App\Models\JobTitle::where('is_active', true)->orderBy('name')->get();
+
+        // the till rights each designation's role holds: a button in the menu still stays off the till if its right is missing
+        $tpls = PosRoleTemplate::all()->keyBy('id');
+        $held = $titles->mapWithKeys(fn ($t) => [$t->id => PosPermissions::roleGrants($t->pos_role_template_id ? ($tpls[$t->pos_role_template_id] ?? null) : null)])->all();
+
+        return view('hr.permissions_menu', ['held' => $held, 'needs' => \App\Services\BaseDesignations::MENU_NEEDS, 'titles' => $titles, 'sections' => \App\Services\BaseDesignations::MENU_SECTIONS, 'homes' => \App\Services\BaseDesignations::HOMES, 'can' => $r->user()->allows('access.manage') && $r->user()->allows('hr.approve')]);
+    }
+
+    public function menuSet(Request $r): JsonResponse
+    {
+        $in = $r->validate(['title' => ['required', 'integer', 'exists:job_titles,id'], 'what' => ['required', 'string', 'max:60'], 'on' => ['nullable', 'boolean']]);
+
+        return $this->json(function () use ($r, $in) {
+            $res = $this->hr->setMenu($r->user(), \App\Models\JobTitle::findOrFail($in['title']), $in['what'], array_key_exists('on', $in) ? (bool) $in['on'] : null);
+
+            return ['menu' => $res['menu'] === null ? array_keys(\App\Services\BaseDesignations::MENU) : $res['menu'], 'full' => $res['menu'] === null, 'home' => $res['home']];
+        });
+    }
+
     /** Preview of "insert permissions": what changes, and where the target says the opposite. */
     public function insertPreview(Request $r)
     {

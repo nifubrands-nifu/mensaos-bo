@@ -5,6 +5,7 @@
 <p class="sub">{{ $po->supplier->name }} · {{ $po->site->name }}. Type what the paper invoice says. Quantities start at what was received and not yet invoiced, prices at the order price. Differences are flagged, not blocked.</p>
 <form method="post" action="{{ route('invoices.store') }}" class="card" style="max-width:860px">@csrf<input type="hidden" name="po" value="{{ $po->id }}">
 <div class="row" style="gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><label>Supplier's invoice number</label><input type="text" name="invoice_no" maxlength="60" value="{{ old('invoice_no') }}" required></div>
+<div style="width:220px"><label>Supplier's eTIMS invoice no.</label><input type="text" name="supplier_cu_no" maxlength="60" value="{{ old('supplier_cu_no') }}" placeholder="From the eTIMS receipt"></div>
 <div style="width:180px"><label>Invoice date</label><input type="date" name="invoice_date" value="{{ old('invoice_date', now()->toDateString()) }}" required></div>
 <div style="width:200px"><label>Total on the invoice</label><input type="number" step="0.01" min="0" name="stated_total" value="{{ old('stated_total') }}" required></div></div>
 <table class="nodt mt"><thead><tr><th>Item</th><th class="n">Received, not yet invoiced</th><th style="width:140px">Invoiced qty</th><th style="width:150px">Unit price</th><th style="width:230px">Line discount (optional)</th></tr></thead><tbody>

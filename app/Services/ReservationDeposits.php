@@ -25,11 +25,18 @@ class ReservationDeposits
     public const STATUSES = ['none' => 'No deposit', 'due' => 'Deposit due', 'paid' => 'Deposit paid', 'refund_due' => 'Refund due', 'refunded' => 'Refunded', 'forfeited' => 'Forfeited', 'waived' => 'Waived', 'lapsed' => 'Not paid'];
 
     /** The reservation fields for a new booking that must pay a deposit (empty when none is asked). @return array<string, mixed> */
-    public function askFor(Site $site, Carbon $startsAt, int $party, ?int $venueId, bool $startHold): array
+    public function askFor(Site $site, Carbon $startsAt, int $party, ?int $venueId, bool $startHold, array $tableIds = []): array
     {
         $hit = app(DepositRuleService::class)->resolve($site, $startsAt, $party, $venueId);
-        if (! $hit) {
+        // Some sections and tables always ask for a set deposit (VIP). The guest pays the largest of: the rule, the section's deposit, and the chosen tables' deposits added up.
+        $fixed = max((int) ($venueId ? \App\Models\Venue::whereKey($venueId)->value('deposit_cents') : 0),
+            $tableIds ? (int) \App\Models\VenueTable::whereIn('id', $tableIds)->sum('deposit_cents') : 0);
+        if (! $hit && $fixed < 1) {
             return [];
+        }
+        if (! $hit || $fixed > $hit['cents']) {
+            $r = $hit['rule'] ?? new \App\Models\DepositRule(['name' => 'VIP table or section', 'refund_policy' => 'until', 'refund_hours' => 24, 'hold_hours' => 24]);
+            $hit = ['rule' => $r, 'cents' => $fixed];
         }
         $r = $hit['rule'];
         $refundBy = match ($r->refund_policy) {

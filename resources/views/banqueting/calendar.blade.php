@@ -156,7 +156,7 @@ $c = $rowStart->copy()->addDays($k); $ds = $c->toDateString();
         <span class="nav"><a href="{{ $url(['date' => $step(-1)]) }}" aria-label="Previous">‹</a> <a href="{{ $url(['date' => $today]) }}">Today</a> <a href="{{ $url(['date' => $step(1)]) }}" aria-label="Next">›</a></span>
         <span class="sp"></span>
         <span class="vseg"><a class="{{ $view === 'day' ? 'on' : '' }}" href="{{ $url(['view' => 'day']) }}">Daily</a><a class="{{ $view === 'week' ? 'on' : '' }}" href="{{ $url(['view' => 'week']) }}">Weekly</a><a class="{{ $view === 'month' ? 'on' : '' }}" href="{{ $url(['view' => 'month']) }}">Monthly</a></span>
-        @if(auth()->user()->allows('bookings.manage'))<a class="btn primary" href="{{ route('bq.event.new') }}">+ Create Event</a>@endif
+        @if(auth()->user()->allows('bookings.manage'))<a class="btn primary" href="{{ route('bq.event.ticketed') }}">🎟 + Ticketed event</a> <a class="btn" href="{{ route('bq.event.new') }}">+ Create Event</a>@endif
     </div>
 
     @if($view === 'month')

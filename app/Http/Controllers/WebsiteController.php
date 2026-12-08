@@ -125,6 +125,40 @@ class WebsiteController extends Controller
         return view('online.qr', ['w' => $website, 'tables' => $website->mode === 'dine_in' ? $this->orders->tables($website->site) : []]);
     }
 
+    // ------------------------------------------------------------------ sold out
+
+    /** The items an outlet cannot prepare right now: set here, or by the till's own out-of-stock list. */
+    public function stock(Request $r)
+    {
+        $webs = Website::with('site')->whereIn('site_id', $this->sites($r)->pluck('id'))->where('mode', '!=', 'qr_menu')->orderBy('name')->get();
+        $w = $webs->firstWhere('id', (int) $r->query('w')) ?? $webs->first();
+        $menu = $w ? $this->menus->menu($w) : ['categories' => [], 'count' => 0];
+        $rows = $w ? \App\Models\OnlineSoldout::where('site_id', $w->site_id)->get()->groupBy(fn ($x) => mb_strtolower($x->sku)) : collect();
+
+        return view('online.stock', ['webs' => $webs, 'w' => $w, 'menu' => $menu, 'rows' => $rows]);
+    }
+
+    public function stockToggle(Request $r)
+    {
+        $in = $r->validate(['website' => ['required', 'integer'], 'sku' => ['required', 'string', 'max:60'], 'note' => ['nullable', 'string', 'max:120'], 'back' => ['nullable', 'boolean']]);
+        $w = Website::findOrFail($in['website']);
+        abort_unless($this->sites($r)->contains('id', $w->site_id), 404);
+        $sku = mb_strtolower($in['sku']);
+        $q = \App\Models\OnlineSoldout::where('site_id', $w->site_id)->where('sku', $sku)->where('source', 'bo');
+        if (! empty($in['back'])) {
+            $q->delete();
+            Audit::record('online.soldout.cleared', 'website', $w->slug, null, ['sku' => $sku], null, $w->site_id);
+        } else {
+            \App\Models\OnlineSoldout::firstOrCreate(['site_id' => $w->site_id, 'sku' => $sku, 'source' => 'bo'], ['note' => $in['note'] ?? null, 'set_by' => $r->user()->id]);
+            Audit::record('online.soldout.set', 'website', $w->slug, null, ['sku' => $sku], null, $w->site_id);
+        }
+        if ($r->expectsJson()) {
+            return response()->json(['ok' => true]);
+        }
+
+        return redirect()->route('online.stock', ['w' => $w->id])->with('ok', ! empty($in['back']) ? 'Back on the menu.' : 'Marked sold out. Guests can no longer order it.');
+    }
+
     // ------------------------------------------------------------------ pictures (logo, cover, gallery)
 
     public function brandUpload(Request $r, Website $website, GuestBrandService $brand)

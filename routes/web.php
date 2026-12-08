@@ -13,6 +13,7 @@ use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\HouseController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\HrController;
+use App\Http\Controllers\IncentiveController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\LeaveController;
@@ -52,6 +53,14 @@ Route::prefix('book/{code}')->where(['code' => '[A-Za-z0-9_-]{1,20}'])->group(fu
     Route::post('r/{number}/{token}/cancel', [\App\Http\Controllers\PublicBookingController::class, 'cancel'])->middleware('throttle:6,1')->name('book.cancel');
 });
 
+// Guest feedback (QR code, social link, embedded form): public on purpose.
+Route::prefix('f/{slug}')->where(['slug' => '[a-z0-9-]+'])->group(function () {
+    Route::get('/', [\App\Http\Controllers\PublicFeedbackController::class, 'show'])->middleware('throttle:120,1')->name('fb.show');
+    Route::get('embed', [\App\Http\Controllers\PublicFeedbackController::class, 'embed'])->middleware('throttle:120,1')->name('fb.embed');
+    Route::get('embed.js', [\App\Http\Controllers\PublicFeedbackController::class, 'script'])->middleware('throttle:120,1')->name('fb.js');
+    Route::post('/', [\App\Http\Controllers\PublicFeedbackController::class, 'submit'])->middleware('throttle:10,1')->name('fb.submit');
+});
+
 // Guest websites (QR menu, delivery / collection, dine-in order): public on purpose (see PublicOrderController and SecurityTest).
 Route::prefix('w/{slug}')->where(['slug' => '[a-z0-9-]+'])->group(function () {
     Route::get('/', [\App\Http\Controllers\PublicOrderController::class, 'show'])->middleware('throttle:120,1')->name('web.show');
@@ -61,7 +70,9 @@ Route::prefix('w/{slug}')->where(['slug' => '[a-z0-9-]+'])->group(function () {
     Route::post('member/me', [\App\Http\Controllers\PublicOrderController::class, 'memberMe'])->middleware('throttle:60,1')->name('web.member.me');
     Route::post('order', [\App\Http\Controllers\PublicOrderController::class, 'place'])->middleware('throttle:8,1')->name('web.place');
     Route::get('order/{token}', [\App\Http\Controllers\PublicOrderController::class, 'order'])->where('token', '[a-f0-9]{40}')->middleware('throttle:60,1')->name('web.order');
+    Route::get('order/{token}/pdf', [\App\Http\Controllers\PublicTicketController::class, 'pdf'])->where('token', '[a-f0-9]{40}')->middleware('throttle:60,1')->name('tk.pdf');
     Route::get('order/{token}/state', [\App\Http\Controllers\PublicOrderController::class, 'state'])->where('token', '[a-f0-9]{40}')->middleware('throttle:90,1')->name('web.state');
+    Route::get('stock', [\App\Http\Controllers\PublicOrderController::class, 'stock'])->middleware('throttle:60,1')->name('web.stock');
     Route::get('brand/{sha}', [\App\Http\Controllers\PublicOrderController::class, 'brandImage'])->where('sha', '[a-f0-9]{40}')->middleware('throttle:300,1')->name('web.brandimg');
     Route::get('manifest.webmanifest', [\App\Http\Controllers\PublicOrderController::class, 'manifest'])->middleware('throttle:60,1')->name('web.manifest');
     Route::get('sw.js', [\App\Http\Controllers\PublicOrderController::class, 'worker'])->middleware('throttle:60,1')->name('web.sw');
@@ -275,9 +286,20 @@ Route::middleware('auth')->group(function () {
         Route::get('events/{event}/tickets', [\App\Http\Controllers\TicketController::class, 'show'])->whereNumber('event')->name('bq.tickets');
         Route::post('events/{event}/tickets/enable', [\App\Http\Controllers\TicketController::class, 'enable'])->whereNumber('event')->name('bq.tickets.enable');
         Route::post('events/{event}/tickets/types', [\App\Http\Controllers\TicketController::class, 'saveType'])->whereNumber('event')->name('bq.tickets.type');
+        Route::get('ticket-designs', [\App\Http\Controllers\TicketDesignController::class, 'index'])->name('bq.tickets.designs');
+        Route::post('ticket-designs', [\App\Http\Controllers\TicketDesignController::class, 'save'])->name('bq.tickets.designs.save');
+        Route::post('ticket-designs/{template}/delete', [\App\Http\Controllers\TicketDesignController::class, 'delete'])->whereNumber('template')->name('bq.tickets.designs.delete');
+        Route::get('ticket-designs/sample', [\App\Http\Controllers\TicketDesignController::class, 'sample'])->name('bq.tickets.designs.sample');
+        Route::get('ticket-designs/{template}/preview', [\App\Http\Controllers\TicketDesignController::class, 'preview'])->whereNumber('template')->name('bq.tickets.designs.preview');
+        Route::post('events/{event}/tickets/look', [\App\Http\Controllers\TicketController::class, 'look'])->whereNumber('event')->name('bq.tickets.look');
+        Route::post('events/{event}/tickets/settings', [\App\Http\Controllers\TicketController::class, 'settings'])->whereNumber('event')->name('bq.tickets.settings');
+        Route::post('ticket-orders/{order}/resend', [\App\Http\Controllers\TicketController::class, 'resend'])->whereNumber('order')->name('bq.tickets.resend');
+        Route::get('ticket-orders/{order}/pdf', [\App\Http\Controllers\TicketController::class, 'pdf'])->whereNumber('order')->name('bq.tickets.pdf');
         Route::post('events/{event}/tickets/online', [\App\Http\Controllers\TicketController::class, 'online'])->whereNumber('event')->name('bq.tickets.online');
+        Route::post('events/{event}/tickets/account', [\App\Http\Controllers\TicketController::class, 'makeAccount'])->whereNumber('event')->name('bq.tickets.account');
         Route::post('events/{event}/tickets/sell', [\App\Http\Controllers\TicketController::class, 'sell'])->whereNumber('event')->name('bq.tickets.sell');
         Route::get('events/{event}/gate', [\App\Http\Controllers\TicketController::class, 'gate'])->whereNumber('event')->name('bq.gate');
+        Route::get('events/{event}/gate/manifest.webmanifest', [\App\Http\Controllers\TicketController::class, 'gateManifest'])->whereNumber('event')->name('bq.gate.manifest');
         Route::post('events/{event}/gate/scan', [\App\Http\Controllers\TicketController::class, 'scan'])->whereNumber('event')->name('bq.gate.scan');
         Route::get('ticket-orders/{order}/print', [\App\Http\Controllers\TicketController::class, 'print'])->whereNumber('order')->name('bq.tickets.print');
         Route::post('ticket-orders/{order}/refund', [\App\Http\Controllers\TicketController::class, 'refund'])->whereNumber('order')->name('bq.tickets.refund');
@@ -295,6 +317,8 @@ Route::middleware('auth')->group(function () {
         Route::get('activity', [\App\Http\Controllers\BookingController::class, 'activity'])->name('bq.activity');
         Route::get('events', [\App\Http\Controllers\BookingController::class, 'eventIndex'])->name('bq.events');
         Route::get('events/new', [\App\Http\Controllers\BookingController::class, 'eventNew'])->name('bq.event.new');
+        Route::get('events/new-ticketed', [\App\Http\Controllers\BookingController::class, 'ticketedNew'])->name('bq.event.ticketed');
+        Route::post('events/new-ticketed', [\App\Http\Controllers\BookingController::class, 'ticketedStore'])->name('bq.event.ticketed.store');
         Route::post('events', [\App\Http\Controllers\BookingController::class, 'eventStore'])->name('bq.event.store');
         Route::get('events/{event}', [\App\Http\Controllers\BookingController::class, 'eventShow'])->whereNumber('event')->name('bq.event');
         Route::get('events/{event}/edit', [\App\Http\Controllers\BookingController::class, 'eventEdit'])->whereNumber('event')->name('bq.event.edit');
@@ -309,6 +333,7 @@ Route::middleware('auth')->group(function () {
         Route::get('online', [\App\Http\Controllers\BookingController::class, 'online'])->name('bq.online');
         Route::post('online', [\App\Http\Controllers\BookingController::class, 'onlineSave'])->middleware('perm:bookings.setup')->name('bq.online.save');
         Route::post('online/areas', [\App\Http\Controllers\BookingController::class, 'onlineAreas'])->middleware('perm:bookings.setup')->name('bq.online.areas');
+        Route::post('online/table-rules', [\App\Http\Controllers\BookingController::class, 'onlineRules'])->name('bq.online.rules');
         Route::post('online/design', [\App\Http\Controllers\BookingController::class, 'designSave'])->middleware('perm:bookings.setup')->name('bq.online.design');
         Route::post('online/brand', [\App\Http\Controllers\BookingController::class, 'brandUpload'])->middleware('perm:bookings.setup')->name('bq.brand.upload');
         Route::post('online/brand/{image}/delete', [\App\Http\Controllers\BookingController::class, 'brandRemove'])->whereNumber('image')->middleware('perm:bookings.setup')->name('bq.brand.remove');
@@ -324,6 +349,18 @@ Route::middleware('auth')->group(function () {
         Route::post('setup/settings', [\App\Http\Controllers\BookingController::class, 'settingsSave'])->name('bq.settings.save');
     });
 
+    Route::middleware('perm:customers.view')->prefix('feedback')->group(function () {
+        $c = \App\Http\Controllers\FeedbackController::class;
+        Route::get('/', [$c, 'index'])->name('fb.index');
+        Route::get('export.csv', [$c, 'export'])->name('fb.export');
+        Route::get('forms', [$c, 'forms'])->name('fb.forms');
+        Route::get('forms/new', [$c, 'edit'])->middleware('perm:customers.manage')->name('fb.form.create');
+        Route::get('forms/{form}', [$c, 'edit'])->whereNumber('form')->middleware('perm:customers.manage')->name('fb.form.edit');
+        Route::get('forms/{form}/share', [$c, 'share'])->whereNumber('form')->name('fb.share');
+        Route::post('forms', [$c, 'save'])->middleware('perm:customers.manage')->name('fb.form.store');
+        Route::post('forms/{form}', [$c, 'save'])->whereNumber('form')->middleware('perm:customers.manage')->name('fb.form.update');
+        Route::post('{response}', [$c, 'handle'])->whereNumber('response')->middleware('perm:customers.manage')->name('fb.handle');
+    });
     Route::middleware('perm:customers.view')->prefix('loyalty-studio')->group(function () {
         Route::get('campaigns', [\App\Http\Controllers\LoyaltyStudioController::class, 'index'])->name('loyalty.campaigns');
         Route::get('campaigns/new', [\App\Http\Controllers\LoyaltyStudioController::class, 'form'])->middleware('perm:loyalty.manage')->name('loyalty.campaigns.new');
@@ -379,6 +416,13 @@ Route::middleware('auth')->group(function () {
         Route::get('vouchers', [ProgramsController::class, 'voucherIndex'])->name('programs.vouchers');
         Route::get('gift-cards', [ProgramsController::class, 'cardIndex'])->name('programs.cards');
         Route::get('gift-cards/{card}', [ProgramsController::class, 'cardShow'])->whereNumber('card')->name('programs.card');
+    });
+    Route::middleware('perm:accounts.manage')->prefix('accounting/sales')->group(function () {
+        Route::post('/', [\App\Http\Controllers\SalesRecordController::class, 'store'])->name('sales.store');
+        Route::post('{record}/update', [\App\Http\Controllers\SalesRecordController::class, 'store'])->whereNumber('record')->name('sales.update');
+        Route::post('{record}/post', [\App\Http\Controllers\SalesRecordController::class, 'post'])->whereNumber('record')->name('sales.post');
+        Route::post('{record}/receive', [\App\Http\Controllers\SalesRecordController::class, 'receive'])->whereNumber('record')->name('sales.receive');
+        Route::post('{record}/void', [\App\Http\Controllers\SalesRecordController::class, 'void'])->whereNumber('record')->name('sales.void');
     });
     Route::middleware('perm:accounts.manage')->prefix('accounting/receivables')->group(function () {
         Route::post('/', [\App\Http\Controllers\ArController::class, 'store'])->name('ar.store');
@@ -447,6 +491,12 @@ Route::middleware('auth')->group(function () {
         Route::get('receivables/recurring', [\App\Http\Controllers\ArController::class, 'recurring'])->name('ar.recurring');
         Route::get('receivables/{invoice}', [\App\Http\Controllers\ArController::class, 'show'])->whereNumber('invoice')->name('ar.show');
         Route::get('receivables/{invoice}/print', [\App\Http\Controllers\ArController::class, 'print'])->whereNumber('invoice')->name('ar.print');
+        Route::get('sales', [\App\Http\Controllers\SalesRecordController::class, 'index'])->name('sales.index');
+        Route::get('sales/new', [\App\Http\Controllers\SalesRecordController::class, 'create'])->middleware('perm:accounts.manage')->name('sales.create');
+        Route::get('sales/{record}', [\App\Http\Controllers\SalesRecordController::class, 'show'])->whereNumber('record')->name('sales.show');
+        Route::get('sales/{record}/edit', [\App\Http\Controllers\SalesRecordController::class, 'edit'])->whereNumber('record')->middleware('perm:accounts.manage')->name('sales.edit');
+        Route::get('sales/{record}/print', [\App\Http\Controllers\SalesRecordController::class, 'print'])->whereNumber('record')->name('sales.print');
+        Route::get('sales/receipts/{receipt}', [\App\Http\Controllers\SalesRecordController::class, 'receipt'])->whereNumber('receipt')->name('sales.receipt');
         Route::get('budgets', [\App\Http\Controllers\BudgetController::class, 'index'])->name('budgets.index');
         Route::get('budgets/{budget}', [\App\Http\Controllers\BudgetController::class, 'show'])->whereNumber('budget')->name('budgets.show');
         Route::get('tax', [\App\Http\Controllers\FinanceCloseController::class, 'tax'])->name('finclose.tax');
@@ -497,6 +547,7 @@ Route::middleware('auth')->group(function () {
         Route::post('budgets/{budget}/revise', [\App\Http\Controllers\BudgetController::class, 'revise'])->whereNumber('budget')->name('budgets.revise');
         Route::post('tax/codes', [\App\Http\Controllers\FinanceCloseController::class, 'saveTaxCode'])->name('finclose.tax.save');
         Route::post('tax/etims', [\App\Http\Controllers\FinanceCloseController::class, 'saveEtims'])->name('finclose.etims.save');
+        Route::post('tax/etims-events/send', [\App\Http\Controllers\FinanceCloseController::class, 'sendEtimsEvents'])->name('finclose.etims.events.send');
         Route::post('tax/etims/{invoice}', [\App\Http\Controllers\FinanceCloseController::class, 'sendEtims'])->whereNumber('invoice')->name('finclose.etims.send');
         Route::post('assets', [\App\Http\Controllers\FinanceCloseController::class, 'saveAsset'])->name('finclose.assets.save');
         Route::post('assets/{asset}/dispose', [\App\Http\Controllers\FinanceCloseController::class, 'disposeAsset'])->whereNumber('asset')->name('finclose.assets.dispose');
@@ -698,11 +749,13 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [\App\Http\Controllers\PosPermissionController::class, 'index'])->name('hr.perms');
         Route::get('insert', [\App\Http\Controllers\PosPermissionController::class, 'insertPreview'])->name('hr.perms.insert');
         Route::get('people', [\App\Http\Controllers\PosPermissionController::class, 'people'])->name('hr.perms.people');
+        Route::get('menu', [\App\Http\Controllers\PosPermissionController::class, 'menu'])->name('hr.perms.menu');
         Route::get('person/{type}/{id}', [\App\Http\Controllers\PosPermissionController::class, 'person'])->whereIn('type', ['employee', 'user'])->whereNumber('id')->name('hr.perms.person');
     });
     Route::middleware('perm:access.manage')->prefix('administration/access/till')->group(function () {
         Route::post('cell', [\App\Http\Controllers\PosPermissionController::class, 'cell'])->name('hr.perms.cell');
         Route::post('group', [\App\Http\Controllers\PosPermissionController::class, 'group'])->name('hr.perms.group');
+        Route::post('menu', [\App\Http\Controllers\PosPermissionController::class, 'menuSet'])->name('hr.perms.menu.set');
         Route::post('insert', [\App\Http\Controllers\PosPermissionController::class, 'insertApply'])->name('hr.perms.insert.apply');
         Route::post('person/{type}/{id}', [\App\Http\Controllers\PosPermissionController::class, 'personCell'])->whereIn('type', ['employee', 'user'])->whereNumber('id')->name('hr.perms.person.cell');
         Route::post('person/{type}/{id}/clear', [\App\Http\Controllers\PosPermissionController::class, 'personClear'])->whereIn('type', ['employee', 'user'])->whereNumber('id')->name('hr.perms.person.clear');
@@ -718,6 +771,8 @@ Route::middleware('auth')->group(function () {
         Route::post('employees/{employee}/pin/revoke', [HrController::class, 'revokePin'])->whereNumber('employee')->name('hr.pin.revoke');
         Route::post('setup/department', [HrController::class, 'saveDepartment'])->name('hr.department');
         Route::post('setup/title', [HrController::class, 'saveTitle'])->name('hr.title');
+        Route::post('setup/settlement', [HrController::class, 'saveSettlement'])->name('hr.settlement');
+        Route::post('setup/title/restore', [HrController::class, 'restoreTitles'])->name('hr.title.restore');
     });
     Route::post('hr/setup/template', [HrController::class, 'saveTemplate'])->middleware('perm:hr.approve')->name('hr.template.save');
     Route::middleware('perm:hr.documents')->prefix('hr')->group(function () {
@@ -824,6 +879,18 @@ Route::middleware('auth')->group(function () {
     Route::post('customers/{customer}/erase', [CustomerController::class, 'erase'])->whereNumber('customer')->middleware('perm:customers.erase')->name('customers.erase');
 
     // Payroll (organisation-wide: the service also requires access to every site)
+    Route::middleware('perm:payroll.view')->prefix('payroll/incentives')->group(function () {
+        Route::get('/', [IncentiveController::class, 'index'])->name('incentives.index');
+        Route::get('new', [IncentiveController::class, 'form'])->name('incentives.new');
+        Route::get('{program}', [IncentiveController::class, 'show'])->whereNumber('program')->name('incentives.show');
+        Route::get('{program}/edit', [IncentiveController::class, 'form'])->whereNumber('program')->name('incentives.edit');
+    });
+    Route::middleware('perm:payroll.manage')->prefix('payroll/incentives')->group(function () {
+        Route::post('/', [IncentiveController::class, 'save'])->name('incentives.save');
+        Route::post('calculate', [IncentiveController::class, 'calculate'])->name('incentives.calculate');
+        Route::post('{program}', [IncentiveController::class, 'save'])->whereNumber('program')->name('incentives.update');
+        Route::post('payroll/{run}', [IncentiveController::class, 'toPayroll'])->whereNumber('run')->name('incentives.payroll');
+    });
     Route::middleware('perm:payroll.view')->prefix('payroll')->group(function () {
         Route::get('/', [PayrollController::class, 'index'])->name('payroll.index');
         Route::get('rates', [PayrollController::class, 'ratesIndex'])->name('payroll.rates');
@@ -928,6 +995,8 @@ Route::middleware('auth')->group(function () {
         Route::get('zones', [$c, 'zones'])->name('online.zones');
         Route::get('zones/{id}', [$c, 'zoneMap'])->whereNumber('id')->name('online.zone');
         Route::get('orders', [$c, 'ordersIndex'])->name('online.orders');
+        Route::get('stock', [$c, 'stock'])->name('online.stock');
+        Route::post('stock', [$c, 'stockToggle'])->middleware('perm:config.edit')->name('online.stock.toggle');
     });
     Route::middleware('perm:config.edit')->prefix('online')->group(function () {
         $c = \App\Http\Controllers\WebsiteController::class;
@@ -991,6 +1060,7 @@ Route::middleware('auth')->group(function () {
     Route::post('sales/reprocess/apply', [ReprocessController::class, 'apply'])->middleware('perm:sales.reprocess')->name('sales.reprocess.apply');
     Route::get('sales/report/{type}/export', [ReportController::class, 'export'])->where('type', 'shift|waiter|item|category')->middleware('perm:sales.export')->name('sales.report.export');
     Route::post('house/staff', [HouseController::class, 'bulkStaff'])->middleware('perm:config.edit')->name('house.staff');
+    Route::post('house/{code}/toggle', [HouseController::class, 'toggle'])->middleware('perm:config.edit')->name('house.toggle');
     Route::get('sales-export', [SalesController::class, 'export'])->middleware('perm:sales.export')->name('sales.export');
 
     // Administration
@@ -1010,6 +1080,8 @@ Route::middleware('auth')->group(function () {
         $a = \App\Http\Controllers\AccessController::class;
         Route::middleware('perm:access.view')->group(function () use ($a) {
             Route::get('/', [$a, 'index'])->name('access.index');
+            Route::get('grid', [$a, 'grid'])->name('access.grid');
+            Route::get('people', [$a, 'people'])->name('access.people');
             Route::get('catalogue', [$a, 'catalogue'])->name('access.catalogue');
             Route::get('designations/new', [$a, 'create'])->middleware('perm:access.manage')->name('access.create');
             Route::get('designations/{d}', [$a, 'edit'])->whereNumber('d')->name('access.designation');
@@ -1022,6 +1094,8 @@ Route::middleware('auth')->group(function () {
             Route::get('policies', [$a, 'policies'])->name('access.policies');
         });
         Route::middleware('perm:access.manage')->group(function () use ($a) {
+            Route::post('grid/review', [$a, 'gridReview'])->name('access.grid.review');
+            Route::post('grid/save', [$a, 'gridSave'])->name('access.grid.save');
             Route::post('designations', [$a, 'store'])->name('access.store');
             Route::put('designations/{d}', [$a, 'update'])->whereNumber('d')->name('access.update');
             Route::post('designations/{d}/toggle', [$a, 'toggle'])->whereNumber('d')->name('access.toggle');

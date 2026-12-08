@@ -1,0 +1,1 @@
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px"><a class="btn sm {{ $on === 'inbox' ? 'primary' : '' }}" href="{{ route('fb.index') }}">Feedback</a><a class="btn sm {{ $on === 'forms' ? 'primary' : '' }}" href="{{ route('fb.forms') }}">Forms &amp; QR codes</a></div>

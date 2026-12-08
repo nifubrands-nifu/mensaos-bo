@@ -21,6 +21,7 @@ class ConfigService
                 $d['fields'][$k]['options'] = match ($f['options_from']) {
                     'category' => self::categoryPaths($entity === 'category' ? $self : null),
                     'storage' => self::storageNames(),
+                    'employee' => self::employeeNames(),
                     default => self::activeNames($f['options_from']),
                 };
             }
@@ -38,6 +39,13 @@ class ConfigService
         }
 
         return $out;
+    }
+
+    /** People who can be given a staff account: employee number => "Name (number)". Ended employees are left out. @return array<string, string> */
+    public static function employeeNames(): array
+    {
+        return \App\Models\Employee::whereNotNull('number')->whereNotIn('status', ['left'])->orderBy('display_name')->get(['number', 'display_name'])
+            ->mapWithKeys(fn ($e) => [strtoupper($e->number) => $e->display_name.' ('.$e->number.')'])->all();
     }
 
     /** Active rows of an entity as code => name (for the dropdowns on items). @return array<string, string> */
@@ -290,6 +298,9 @@ class ConfigService
                 ->each(fn ($r) => $r->update(['site_ids' => $e->site_ids, 'revision' => $r->revision + 1, 'updated_by' => $by->id]));
         }
         Audit::record($before ? 'config.updated' : 'config.created', $entity, $e->code, $before, $e->snapshot());
+        if (! $before && $entity === 'house_account') {
+            app(HouseAccounts::class)->startOff($e, $by);   // a new account for a suspended or departed employee starts switched off
+        }
 
         return $e->refresh();
     }

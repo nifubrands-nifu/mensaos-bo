@@ -45,7 +45,7 @@ class InvoiceController extends Controller
     {
         $po = PurchaseOrder::findOrFail((int) $r->input('po'));
         try {
-            $inv = $this->svc->enter($r->user(), $po, (string) $r->input('invoice_no'), (string) $r->input('invoice_date'), $r->input('stated_total'), array_values(array_map(fn ($l) => (array) $l, (array) $r->input('lines', []))), array_values(array_map(fn ($a) => (array) $a, (array) $r->input('adjustments', []))));
+            $inv = $this->svc->enter($r->user(), $po, (string) $r->input('invoice_no'), (string) $r->input('invoice_date'), $r->input('stated_total'), array_values(array_map(fn ($l) => (array) $l, (array) $r->input('lines', []))), array_values(array_map(fn ($a) => (array) $a, (array) $r->input('adjustments', []))), $r->input('supplier_cu_no'));
         } catch (ValidationException $e) {
             return back()->withInput()->withErrors(['form' => collect($e->errors())->flatten()->first()]);
         } catch (ApiError $e) {

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AccountEntry;
 use App\Models\BqPackage;
 use App\Models\CorporateAccount;
+use App\Models\Customer;
 use App\Models\CustomerLedger;
 use App\Models\Event;
 use App\Models\EventInvoice;
@@ -114,6 +115,52 @@ class EventService
         return DB::transaction(function () use ($by, $siteId, $d, $key) {
             $e = Event::create($d + ['site_id' => $siteId, 'number' => DocumentNumbers::next('EVT', $siteId), 'status' => 'enquiry', 'request_key' => $key, 'created_by' => $by->id]);
             Audit::record('event.create', 'event', $e->id, null, ['number' => $e->number, 'name' => $e->name, 'starts_at' => $e->starts_at->toIso8601String()], null, $siteId);
+
+            return $e;
+        });
+    }
+
+    /**
+     * An in-house ticketed event (wine tasting, Valentine dinner, brunch): the site hosts it and sells tickets to its own guests. There is no customer
+     * to quote, so it is created already confirmed and ticketing is switched on; ticket types, prices and packages are set on its Tickets page.
+     */
+    public function createTicketed(User $by, array $in): Event
+    {
+        BookingService::need($by, 'bookings.manage');
+        $siteId = (int) ($in['site_id'] ?? 0);
+        $site = Site::find($siteId);
+        if (! $site) {
+            $this->fail('site_id', 'Choose the site.');
+        }
+        BookingService::scope($by, $siteId);
+        $key = trim((string) ($in['key'] ?? '')) ?: null;
+        if ($key && ($same = Event::where('request_key', $key)->first())) {
+            return $same;
+        }
+        $venue = Venue::where('id', (int) ($in['venue_id'] ?? 0))->where('site_id', $siteId)->where('is_active', true)->first();
+        if (! $venue) {
+            $this->fail('venue_id', 'Choose a venue at this site.');
+        }
+        $cap = max($venue->seated_capacity, (int) $venue->standing_capacity);
+        $tickets = ($in['ticket_capacity'] ?? '') === '' ? null : $in['ticket_capacity'];
+        if ($tickets !== null && (! is_numeric($tickets) || (int) $tickets < 1 || (int) $tickets > $cap)) {
+            $this->fail('ticket_capacity', 'The most tickets must be between 1 and '.$cap.' for this venue.');
+        }
+        $d = $this->validated($siteId, $in + ['guests_expected' => $tickets ?? $cap, 'kind' => 'other']);
+        $channel = ($in['sales_channel'] ?? 'both') === 'online' ? 'online' : 'both';
+        $name = 'In-house events - '.$site->code;
+        $customer = Customer::where('display_name', $name)->where('type', 'company')->first();
+        if (! $customer) {
+            $customer = Customer::create(['type' => 'company', 'display_name' => $name, 'status' => 'active', 'source' => 'event', 'created_by' => $by->id]);
+            $customer->update(['number' => 'CUS-'.str_pad((string) $customer->id, 6, '0', STR_PAD_LEFT)]);
+        }
+
+        return DB::transaction(function () use ($by, $siteId, $d, $key, $customer, $tickets, $channel) {
+            Venue::lockForUpdate()->find($d['venue_id']);
+            $this->checkVenue($d['venue_id'], $d['starts_at'], $d['ends_at'], null);   // the same hall cannot hold two events at once
+            $e = Event::create($d + ['site_id' => $siteId, 'customer_id' => $customer->id, 'number' => DocumentNumbers::next('EVT', $siteId), 'status' => 'confirmed', 'confirmed_at' => now(), 'request_key' => $key,
+                'created_by' => $by->id, 'is_ticketed' => true, 'ticket_capacity' => $tickets === null ? null : (int) $tickets, 'sales_channel' => $channel]);
+            Audit::record('event.create_ticketed', 'event', $e->id, null, ['number' => $e->number, 'name' => $e->name, 'starts_at' => $e->starts_at->toIso8601String()], null, $siteId);
 
             return $e;
         });
@@ -670,6 +717,8 @@ class EventService
                 'subtotal_cents' => $t['subtotal'], 'tax_cents' => $t['tax'], 'total_cents' => $t['total'], 'deposits_applied_cents' => $held, 'charged_to_account_cents' => $charged, 'issued_by' => $by->id]);
             $held > 0 && EventLedger::create(['event_id' => $e->id, 'site_id' => $e->site_id, 'type' => 'applied', 'amount_cents' => -$held, 'reference' => $number, 'user_id' => $by->id]);
             $e->update(['status' => 'invoiced']);
+            // Deposits held for the event produced no eTIMS event; the sale is reported once, here, when the invoice settles them (and any balance charged to the account).
+            app(EtimsSales::class)->report('sale', 'event_invoice', $inv->id, '', $e->site_id, (int) $t['total'], $by);
             Audit::record('event.invoice', 'event', $e->id, null, ['number' => $number, 'total_cents' => $t['total'], 'applied_cents' => $held, 'charged_cents' => $charged, 'guests' => $guests], null, $e->site_id);
 
             return $inv;

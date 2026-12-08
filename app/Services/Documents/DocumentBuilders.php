@@ -82,7 +82,7 @@ final class DocumentBuilders
             'lpo' => self::lpo($id), 'grn' => self::grn($id), 'supplier_invoice' => self::supplierInvoice($id), 'supplier_return' => self::supplierReturn($id), 'payment_batch' => self::paymentBatch($id),
             'requisition' => self::requisition($id), 'storage_requisition' => self::storageRequisition($id), 'stock_transfer' => self::stockTransfer($id), 'storage_transfer' => self::storageTransfer($id),
             'stock_count' => self::stockCount($id), 'write_off' => self::writeOff($id), 'production_order' => self::production($id),
-            'ar_invoice' => self::arInvoice($id), 'ar_credit_note' => self::arCreditNote($id), 'petty_voucher' => self::petty($id), 'expense_voucher' => self::expense($id), 'journal_voucher' => self::journal($id),
+            'ar_invoice' => self::arInvoice($id), 'ar_credit_note' => self::arCreditNote($id), 'sales_record' => self::salesRecord($id), 'sales_receipt' => self::salesReceipt($id), 'petty_voucher' => self::petty($id), 'expense_voucher' => self::expense($id), 'journal_voucher' => self::journal($id),
             'payslip' => self::payslip($id), 'rota' => self::rota($id, $r), 'event_quote' => self::eventQuote($id), 'event_invoice' => self::eventInvoice($id), 'ticket_order' => self::ticketOrder($id), 'till_shift' => self::tillShift($id),
         };
     }
@@ -92,7 +92,7 @@ final class DocumentBuilders
     {
         $model = ['lpo' => PurchaseOrder::class, 'grn' => GoodsReceipt::class, 'supplier_invoice' => SupplierInvoice::class, 'supplier_return' => SupplierReturn::class, 'payment_batch' => PaymentBatch::class, 'requisition' => Requisition::class,
             'storage_requisition' => StorageRequisition::class, 'stock_transfer' => StockTransfer::class, 'storage_transfer' => StorageTransfer::class, 'stock_count' => StockCount::class, 'write_off' => WriteOff::class,
-            'production_order' => ProductionOrder::class, 'ar_invoice' => ArInvoice::class, 'ar_credit_note' => ArCreditNote::class, 'petty_voucher' => PettyVoucher::class, 'expense_voucher' => Expense::class,
+            'production_order' => ProductionOrder::class, 'ar_invoice' => ArInvoice::class, 'ar_credit_note' => ArCreditNote::class, 'sales_record' => \App\Models\SalesRecord::class, 'sales_receipt' => \App\Models\SalesReceipt::class, 'petty_voucher' => PettyVoucher::class, 'expense_voucher' => Expense::class,
             'journal_voucher' => JournalEntry::class, 'payslip' => Payslip::class, 'rota' => Site::class, 'event_quote' => EventQuote::class, 'event_invoice' => EventInvoice::class, 'ticket_order' => TicketOrder::class, 'till_shift' => Shift::class][$type] ?? null;
 
         return $model ? ($model::query()->orderByDesc('id')->value('id') ?: null) : null;
@@ -353,6 +353,34 @@ final class DocumentBuilders
         $d['tables']['lines'] = ['rows' => $rows];
         $d['totals'] = ['subtotal' => self::money($i->subtotal_cents), 'tax' => self::money($i->tax_cents), 'total' => self::money($i->total_cents)];
         $d['notes'] = $i->notes;
+
+        return $d;
+    }
+
+    private static function salesRecord(int $id): array
+    {
+        $r = \App\Models\SalesRecord::findOrFail($id);
+        $site = Site::find($r->site_id);
+        $d = self::base($r->number, $r->status, $r->record_date, $site, ['total_cents' => (int) $r->total_cents]);
+        $d['parties'] = ['customer' => array_values(array_filter([$r->customer_name, $r->customer_pin ? 'PIN '.$r->customer_pin : null]))];
+        $d['meta'] = ['site' => $site->name ?? '', 'sale_date' => self::date($r->record_date), 'due_date' => $r->due_date ? self::date($r->due_date) : '', 'etims' => (string) app(\App\Services\EtimsSales::class)->cuNumber('sales_record', $r->id)];
+        $d['tables']['lines'] = ['rows' => collect($r->lines)->map(fn ($l) => ['description' => $l['description'], 'qty' => self::qty($l['qty']), 'unit_price' => self::money($l['unit_cents']), 'tax' => rtrim(rtrim(number_format((float) $l['tax_pct'], 2), '0'), '.').'%', 'amount' => self::money($l['net_cents'])])->all()];
+        $d['totals'] = ['subtotal' => self::money($r->subtotal_cents), 'tax' => self::money($r->tax_cents), 'total' => self::money($r->total_cents), 'paid' => self::money($r->paid_cents), 'balance' => self::money($r->balance())];
+
+        return $d;
+    }
+
+    private static function salesReceipt(int $id): array
+    {
+        $c = \App\Models\SalesReceipt::findOrFail($id);
+        $r = \App\Models\SalesRecord::findOrFail($c->sales_record_id);
+        $site = Site::find($c->site_id);
+        $after = max(0, (int) $r->total_cents - (int) DB::table('sales_receipts')->where('sales_record_id', $r->id)->where('id', '<=', $c->id)->sum('amount_cents'));
+        $d = self::base($c->number, null, $c->received_on, $site, ['total_cents' => (int) $c->amount_cents]);
+        $d['parties'] = ['customer' => array_values(array_filter([$r->customer_name, $r->customer_pin ? 'PIN '.$r->customer_pin : null]))];
+        $d['meta'] = ['sale' => $r->number, 'method' => \App\Services\SalesRecordService::METHODS[$c->method] ?? $c->method, 'reference' => (string) $c->reference,
+            'kind' => $c->kind === 'deposit' ? 'a deposit (the sale is reported to eTIMS once it is fully paid)' : 'a payment', 'etims' => (string) app(\App\Services\EtimsSales::class)->cuNumber('sales_record', $r->id)];
+        $d['totals'] = ['amount' => self::money($c->amount_cents), 'balance' => self::money($after)];
 
         return $d;
     }

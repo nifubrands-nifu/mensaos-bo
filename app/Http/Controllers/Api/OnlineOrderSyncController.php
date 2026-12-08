@@ -33,4 +33,12 @@ class OnlineOrderSyncController extends Controller
 
         return response()->json(['ok' => true, 'updated' => $this->orders->states($r->attributes->get('site'), $in['states'])]);
     }
+
+    /** POST online-orders/stock {skus: [..]}: what the till has run out of, so the websites stop offering it. */
+    public function stock(Request $r): JsonResponse
+    {
+        $in = $r->validate(['skus' => 'present|array|max:2000', 'skus.*' => 'string|max:60']);
+
+        return response()->json(['ok' => true, 'sold_out' => $this->orders->posSoldOut($r->attributes->get('site'), $in['skus'])]);
+    }
 }

@@ -5,8 +5,10 @@
 @php($u = auth()->user())
 @php($can = $u->allows('accounts.manage'))
 <h1>Invoice {{ $inv->number }}</h1>
+@php($etx = \App\Models\EtimsEvent::where('doc_type', 'ar_invoice')->where('doc_id', $inv->id)->where('kind', '!=', 'payment')->get())
 <p class="sub">{{ $customer->display_name ?? $a->number }} · account {{ $a->number }} · {{ $inv->issue_date->format('j M Y') }}, due {{ $inv->due_date->format('j M Y') }} · <strong>{{ $inv->status === 'pending' ? 'Awaiting credit approval' : ucfirst($inv->status) }}</strong></p>
 @if(session('ok'))<p class="ok">{{ session('ok') }}</p>@endif
+@if($etx->isNotEmpty())<p class="sub">eTIMS: @foreach($etx as $x){{ ['sale' => 'sale', 'credit_note' => 'refund'][$x->kind] ?? $x->kind }} {{ $x->status }}@if($x->cu_invoice_no) (KRA invoice {{ $x->cu_invoice_no }})@endif @if($x->error)<span class="muted">{{ $x->error }}</span>@endif @endforeach</p>@endif
 @if($errors->any())<div class="card err">{{ $errors->first() }}</div>@endif
 <p><a class="btn" href="{{ route('ar.print', $inv) }}" target="_blank">Print / PDF</a> <a class="btn" href="{{ route('ar.index') }}">All invoices</a> <a class="btn" href="{{ route('programs.account', $a) }}">Account statement</a>
 @if($can && $inv->status === 'draft')<form method="post" action="{{ route('ar.issue', $inv) }}" style="display:inline">@csrf<button class="btn primary">Issue</button></form>@endif</p>

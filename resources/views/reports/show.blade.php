@@ -41,7 +41,7 @@
    <p class="presets" style="margin:8px 0 0">@foreach($presets as $l => [$a, $b])<a href="{{ route('reports.show', $report['key']) }}?{{ http_build_query(['from' => $a, 'to' => $b] + $q) }}">{{ $l }}</a>@endforeach</p>
   </form>
   <p class="sub" style="margin-top:0">{{ $report['scope']['label'] }}</p>
-  @if($report['empty'])<div class="card">No sales or activity in this period for these sites and this currency. Try a wider range, or load the demo data (<code>php artisan demo:sales</code>).</div>@else
+  @if($report['empty'])<div class="card">No sales or activity in this period for these sites and this currency. Try a wider range.</div>@else
   @if($report['kpis'])<div class="grid" style="margin-bottom:14px">@foreach($report['kpis'] as $k)<div class="kp {{ $k['tone'] }}"><span>{{ $k['label'] }}</span><b>{{ $kfmt($k) }}@if($k['delta'] !== null)<span class="dl {{ $k['delta'] >= 0 ? 'up' : 'down' }}" style="display:inline">{{ $k['delta'] >= 0 ? '▲' : '▼' }} {{ abs($k['delta']) }}%</span>@endif</b>@if($k['hint'])<small>{{ $k['hint'] }}</small>@endif</div>@endforeach</div>@endif
   @if($report['charts'])<div class="chs" style="margin-bottom:14px">@foreach($report['charts'] as $c)<div class="ch"><h3>{{ $c['title'] }}<button type="button" class="btn sm noprint" data-png="{{ $c['id'] }}">PNG</button></h3><canvas id="ch-{{ $c['id'] }}"></canvas></div>@endforeach</div>@endif
   @foreach($report['tables'] as $t)

@@ -27,6 +27,8 @@ class WhatsAppCloud
         if (! empty($payload['template'])) {
             $params = array_map(fn ($p) => ['type' => 'text', 'text' => mb_substr((string) $p, 0, 200)], array_values((array) ($payload['params'] ?? [])));
             $body += ['type' => 'template', 'template' => ['name' => (string) $payload['template'], 'language' => ['code' => (string) ($i->settings['language'] ?? 'en')]] + ($params ? ['components' => [['type' => 'body', 'parameters' => $params]]] : [])];
+        } elseif (! empty($payload['document_url'])) {
+            $body += ['type' => 'document', 'document' => ['link' => (string) $payload['document_url'], 'filename' => mb_substr((string) ($payload['filename'] ?? 'Tickets.pdf'), 0, 100), 'caption' => mb_substr((string) ($payload['message'] ?? ''), 0, 1000)]];
         } else {
             $body += ['type' => 'text', 'text' => ['body' => mb_substr((string) ($payload['message'] ?? ''), 0, 1000), 'preview_url' => true]];
         }

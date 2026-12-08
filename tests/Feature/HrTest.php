@@ -250,4 +250,40 @@ class HrTest extends TestCase
         $this->actingAs($this->user('viewer'))->get(route('hr.index'))->assertForbidden();
         $this->actingAs($mgr)->get(route('hr.show', $e))->assertOk()->assertDontSee('Documents');
     }
+
+    public function test_house_accounts_follow_the_employee(): void
+    {
+        [$svc, $hr, $mgr, $site, , $title] = $this->world();
+        $cfg = app(\App\Services\ConfigService::class);
+        $e = $this->hire($svc, $mgr, $site, $title);
+        $svc->act($mgr, $e, 'activate');
+        $acc = $cfg->save($mgr, 'house_account', null, ['code' => 'STAFF1', 'name' => 'Amina staff', 'kind' => 'staff', 'employee' => strtoupper($e->number)]);
+        $this->assertTrue($acc->is_active);
+
+        $svc->act($mgr, $e->refresh(), 'suspend', 'Investigation');
+        $this->assertFalse($acc->refresh()->is_active);
+        $svc->act($mgr, $e->refresh(), 'reinstate');
+        $this->assertTrue($acc->refresh()->is_active, 'switched off automatically, so it comes back on');
+
+        $svc->act($mgr, $e->refresh(), 'terminate', 'Resigned');
+        $this->assertFalse($acc->refresh()->is_active);
+        $svc->act($hr, $e->refresh(), 'rehire', 'Returned');
+        $svc->act($mgr, $e->refresh(), 'activate');
+        $this->assertFalse($acc->refresh()->is_active, 'after a termination it stays off until someone switches it on');
+
+        $new = $cfg->save($mgr, 'house_account', null, ['code' => 'STAFF2', 'name' => 'Late staff', 'kind' => 'staff', 'employee' => strtoupper($e->number)]);
+        $svc->act($mgr, $e->refresh(), 'suspend', 'Again');
+        $again = $cfg->save($mgr, 'house_account', null, ['code' => 'STAFF3', 'name' => 'Born suspended', 'kind' => 'staff', 'employee' => strtoupper($e->number)]);
+        $this->assertFalse($again->refresh()->is_active, 'a new account for a suspended employee starts off');
+    }
+
+    public function test_house_page_shows_edit_and_disable(): void
+    {
+        [$svc, $hr, $mgr, $site, , $title] = $this->world();
+        $cfg = app(\App\Services\ConfigService::class);
+        $acc = $cfg->save($mgr, 'house_account', null, ['code' => 'CLUB1', 'name' => 'Club account', 'kind' => 'other']);
+        $this->actingAs($mgr)->get(route('house.index'))->assertOk()->assertSee('Edit')->assertSee('Disable');
+        $this->actingAs($mgr)->post(route('house.toggle', 'CLUB1'))->assertRedirect();
+        $this->assertFalse($acc->refresh()->is_active);
+    }
 }

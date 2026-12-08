@@ -36,7 +36,7 @@ class PublicBookingController extends Controller
     {
         $site = $this->site($code);
 
-        return response()->json($this->svc->slots($site, (string) $r->query('date'), (int) $r->query('party'), $this->area($site, $r->query('venue_id'))))->header('Cache-Control', 'no-store');
+        return response()->json($this->svc->slots($site, (string) $r->query('date'), (int) $r->query('party'), $this->area($site, $r->query('venue_id')), array_map('intval', array_filter((array) $r->query('table_ids'), 'is_numeric'))))->header('Cache-Control', 'no-store');
     }
 
     /** The tables of an area with their places on the floor plan and whether each is free at that time. */
@@ -67,7 +67,7 @@ class PublicBookingController extends Controller
     {
         $site = $this->site($code);
 
-        return response()->json($this->svc->quote($site, (string) $r->query('date'), (string) $r->query('time'), (int) $r->query('party'), $this->area($site, $r->query('venue_id'))))->header('Cache-Control', 'no-store');
+        return response()->json($this->svc->quote($site, (string) $r->query('date'), (string) $r->query('time'), (int) $r->query('party'), $this->area($site, $r->query('venue_id')), array_map('intval', array_filter((array) $r->query('table_ids'), 'is_numeric'))))->header('Cache-Control', 'no-store');
     }
 
     public function store(Request $r, string $code)

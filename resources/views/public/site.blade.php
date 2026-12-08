@@ -48,6 +48,22 @@ h2.cat::after{content:"";flex:1;height:2px;border-radius:2px;background:linear-g
 #menu.lay-grid .item .pic,#menu.lay-cards .item .pic{order:-1;width:100%;border-radius:0;box-shadow:none}#menu.lay-grid .item .pic{height:128px}#menu.lay-cards .item .pic{height:200px}
 #menu.lay-grid .item .t,#menu.lay-cards .item .t{padding:12px 14px 14px;flex:1}
 @media(max-width:340px){#menu.lay-grid{grid-template-columns:1fr}}
+
+.search{position:relative;margin:14px 0 0}.search input{padding:13px 16px 13px 44px;border-radius:99px;background:var(--card);border:1.5px solid var(--line);box-shadow:0 6px 18px -12px rgba(7,13,34,.35)}
+.search::before{content:"";position:absolute;left:17px;top:50%;width:13px;height:13px;margin-top:-9px;border:2px solid var(--muted);border-radius:50%}.search::after{content:"";position:absolute;left:31px;top:50%;width:7px;height:2px;margin-top:6px;background:var(--muted);transform:rotate(45deg)}
+.item.gone{opacity:.62}.item.gone .pic img{filter:grayscale(1)}.badge-so{display:inline-block;margin-left:6px;padding:2px 9px;border-radius:99px;background:color-mix(in srgb,var(--bad) 14%,var(--card));color:var(--bad);font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;vertical-align:middle}
+.pitch{display:inline-block;margin-top:5px;padding:2px 10px;border-radius:99px;background:color-mix(in srgb,var(--brand) 12%,var(--card));color:var(--brand);font-size:12px;font-weight:700}
+.add[disabled]{opacity:.5;cursor:not-allowed;border-style:dashed}.inb{display:none;margin-top:8px;font-size:12px;font-weight:700;color:var(--ok)}.inb.on{display:block}
+.empty{text-align:center;padding:36px 12px;color:var(--muted)}
+.ln{display:grid;grid-template-columns:1fr auto;gap:6px 12px;padding:14px 0;border-bottom:1px solid var(--line)}.ln .nm{min-width:0}.ln .rm{border:0;background:none;color:var(--bad);font:600 13px inherit;cursor:pointer;padding:4px 0}.ln.bad{background:color-mix(in srgb,var(--bad) 8%,transparent)}
+.ln .ctl{display:flex;align-items:center;gap:14px;grid-column:1/-1;justify-content:space-between}
+.q button{width:34px;height:34px}.q span{min-width:22px;text-align:center;font-weight:700}
+.ups{margin:16px 0 0;padding:14px;border-radius:14px;background:color-mix(in srgb,var(--brand) 8%,var(--card));border:1px dashed color-mix(in srgb,var(--brand) 45%,transparent)}.ups h3{margin:0 0 8px;font-size:1rem}
+.ups .row2{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}.ups .u{flex:0 0 150px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;font-size:14px}.ups .u b{line-height:1.2}
+.pays{display:grid;gap:8px}.pays label.po{display:flex;align-items:center;gap:10px;margin:0;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer;font-weight:600}.pays label.po:has(input:checked){border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 16%,transparent)}.pays input{width:auto;margin:0}
+.sec-h{font-family:var(--head,inherit);font-size:1.05rem;margin:20px 0 8px}
+#toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:25;max-width:min(560px,92%);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:16px;font-size:14px;transition:all .25s;box-shadow:0 14px 30px -10px rgba(0,0,0,.5)}#toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#toast .tc{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}#toast button{border:1px solid color-mix(in srgb,var(--bg) 60%,transparent);background:transparent;color:var(--bg);border-radius:99px;padding:5px 12px;font:600 13px inherit;cursor:pointer}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head>
 <body><main>
@@ -59,7 +75,9 @@ h2.cat::after{content:"";flex:1;height:2px;border-radius:2px;background:linear-g
 @elseif(! $open['open'])<p class="warn" role="alert">{{ $open['message'] }} You can still look at the menu.</p>@endif
 @if($w->mode === 'dine_in')<p id="tableLine" class="muted"></p>@endif
 @if($menu['count'] === 0)<p class="muted" style="margin-top:20px">The menu is being updated. Please check back soon.</p>@endif
+<div id="toast" role="status" aria-live="polite"></div>
 <div id="offline" role="status">You are offline — showing the saved menu</div>
+@if($menu['count'] > 0)<div class="search"><input id="q" type="search" placeholder="Search the menu" aria-label="Search the menu" autocomplete="off"></div>@endif
 <nav class="chips" aria-label="Menu sections">@foreach($menu['categories'] as $i => $c)<a class="chip" href="#c{{ $i }}">{{ $c['name'] }}</a>@endforeach</nav>
 <div id="menu" class="lay-{{ $brand['layout'] }}"></div>
 @if($w->mode !== 'qr_menu')
@@ -67,7 +85,7 @@ h2.cat::after{content:"";flex:1;height:2px;border-radius:2px;background:linear-g
 <dialog id="choose" style="max-width:420px;width:92%;border-radius:14px;border:1px solid #ccc;padding:18px"></dialog>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Your order"><div class="panel">
 <div style="display:flex;justify-content:space-between;align-items:center"><h1 style="margin:0">Your order</h1><button type="button" class="add" id="close">Close</button></div>
-<div id="lines"></div>
+<div id="lines"></div><div id="ups" class="ups" hidden></div>
 <div class="card" id="checkout">
 @if($w->mode === 'delivery')
 <div class="seg" role="radiogroup" aria-label="Delivery or collection">@if($rules['delivery'])<label><input type="radio" name="mode" value="delivery" checked><span>Delivery</span></label>@endif @if($rules['pickup'])<label><input type="radio" name="mode" value="pickup" @checked(! $rules['delivery'])><span>Collection</span></label>@endif</div>
@@ -84,8 +102,10 @@ h2.cat::after{content:"";flex:1;height:2px;border-radius:2px;background:linear-g
 @if(in_array('phone', $ask) || $w->mode !== 'dine_in' || in_array('mpesa', (array) $w->payments))<label for="cphone">Phone</label><input id="cphone" inputmode="tel" autocomplete="tel" maxlength="30">@endif
 @if(in_array('email', $ask))<label for="cemail">Email (optional)</label><input id="cemail" type="email" autocomplete="email" maxlength="120">@endif
 @if(in_array('notes', $ask))<label for="cnotes">Notes for the kitchen (optional)</label><textarea id="cnotes" rows="2" maxlength="250"></textarea>@endif
-<label>Payment</label>
-@foreach(array_values((array) ($w->payments ?: ['cash'])) as $i => $p)@if(($p === 'mpesa' && ! $mpesa) || ($p === 'card' && ! $card))@continue @endif<label class="check" style="font-weight:500"><input type="radio" name="pay" value="{{ $p }}" @checked($i === 0)> {{ ['cash' => $w->mode === 'delivery' ? 'Cash on delivery / at collection' : 'Cash (to the waiter or at the counter)', 'card_on_delivery' => 'Card on delivery / at the counter', 'mpesa' => 'M-Pesa (a request is sent to your phone)', 'card' => 'Card online'][$p] }}</label>@endforeach
+@php($pays = collect($w->payments ?: ['cash'])->filter(fn ($p) => ! (($p === 'mpesa' && ! $mpesa) || ($p === 'card' && ! $card)))->values())
+<h3 class="sec-h">Payment</h3>
+@if($pays->isEmpty())<p class="warn" role="alert">No payment method is available right now. Please try again later or speak to us.</p>
+@else<div class="pays" role="radiogroup" aria-label="How would you like to pay?">@foreach($pays as $i => $p)<label class="po"><input type="radio" name="pay" value="{{ $p }}" @checked($i === 0)> <span>{{ ['cash' => $w->mode === 'delivery' ? 'Cash on delivery / at collection' : 'Cash (to the waiter or at the counter)', 'card_on_delivery' => 'Card on delivery / at the counter', 'mpesa' => 'M-Pesa (a request is sent to your phone)', 'card' => 'Card online'][$p] ?? ucfirst($p) }}</span></label>@endforeach</div>@endif
 @if($w->mode !== 'qr_menu')
 <div id="rewards" style="margin-top:12px;padding:12px;border:1px solid rgba(128,128,128,.35);border-radius:12px">
 <div id="rwOut"><b>Rewards</b><p class="small muted" style="margin:4px 0 8px">Sign in with your email to collect points, get member offers and use your points on this order. We create your rewards account the first time. Combo prices apply to everyone.</p>
@@ -97,7 +117,7 @@ h2.cat::after{content:"";flex:1;height:2px;border-radius:2px;background:linear-g
 @endif
 <div id="totals" style="margin-top:12px"></div>
 <p id="msg" class="err" role="alert"></p>
-<button class="btn" id="place" type="button" @disabled(! $open['open'] || ! $rules['accepting'])>Place order</button>
+<button class="btn" id="place" type="button" @disabled(! $open['open'] || ! $rules['accepting'] || $pays->isEmpty())>Place order</button>
 </div></div></div>
 @endif
 </main>
@@ -109,12 +129,17 @@ let TABLE=@json($table), HOME=@json($siteLat !== null ? [(float)$siteLat,(float)
 const $=id=>document.getElementById(id), fmt=n=>CUR+' '+Number(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 function h(t,a,...k){const e=document.createElement(t);for(const x in (a||{}))x==='class'?e.className=a[x]:x.startsWith('on')?e[x]=a[x]:e.setAttribute(x,a[x]);k.flat().forEach(c=>e.append(c instanceof Node?c:String(c??'')));return e;}
 // ---- menu
-const root=$('menu');
-MENU.forEach((c,ci)=>{root.append(h('h2',{class:'cat',id:'c'+ci},c.name));c.items.forEach(it=>{
-  const t=h('div',{class:'t'},h('b',{},it.name),it.description?h('span',{class:'d'},it.description):'',it.allergens?h('div',{class:'al'},'Allergens: '+it.allergens):'');
+const root=$('menu'), ITEMS={}, CARDS=[], HEADS=[];
+MENU.forEach(c=>c.items.forEach(it=>{it.cat=c.name;ITEMS[it.sku]=it;}));
+MENU.forEach((c,ci)=>{const head=h('h2',{class:'cat',id:'c'+ci},c.name);root.append(head);const group={head,cards:[]};HEADS.push(group);c.items.forEach(it=>{
+  const t=h('div',{class:'t'},h('b',{},it.name,it.sold_out?h('span',{class:'badge-so'},'Sold out'):''),it.pitch?h('span',{class:'pitch'},it.pitch):'',it.description?h('span',{class:'d'},it.description):'',it.allergens?h('div',{class:'al'},'Allergens: '+it.allergens):'');
   const sz=h('div',{class:'sizes'});
-  it.sizes.forEach(s=>{const label=(s.size?s.size+' · ':'')+fmt(s.price);sz.append(MODE==='qr_menu'?h('span',{class:'price'},label):h('button',{class:'add',type:'button','aria-label':'Add '+it.name+' '+label,onclick:()=>(it.groups&&it.groups.length)?choose(it,s):add(it,s,[])},'+ '+label));});
-  t.append(sz);root.append(h('div',{class:'item'},h('div',{class:'pic'},it.image?h('img',{src:it.image,alt:it.name,loading:'lazy',decoding:'async'}):(it.name||'?').trim().charAt(0).toUpperCase()),t));});});
+  it.sizes.forEach(s=>{const label=(s.size?s.size+' · ':'')+fmt(s.price);sz.append(MODE==='qr_menu'?h('span',{class:'price'},label):it.sold_out?h('button',{class:'add',type:'button',disabled:'disabled'},label):h('button',{class:'add',type:'button','aria-label':'Add '+it.name+' '+label,onclick:()=>(it.groups&&it.groups.length)?choose(it,s):add(it,s,[])},'+ '+label));});
+  t.append(sz);const inb=h('div',{class:'inb'});t.append(inb);
+  const card=h('div',{class:'item'+(it.sold_out?' gone':'')},h('div',{class:'pic'},it.image?h('img',{src:it.image,alt:it.name,loading:'lazy',decoding:'async'}):(it.name||'?').trim().charAt(0).toUpperCase()),t);
+  card._text=(it.name+' '+(it.description||'')+' '+c.name).toLowerCase();card._inb=inb;card._it=it;CARDS.push(card);group.cards.push(card);root.append(card);});});
+const qbox=$('q');
+if(qbox)qbox.addEventListener('input',()=>{const v=qbox.value.trim().toLowerCase();HEADS.forEach(g=>{let n=0;g.cards.forEach(c=>{const ok=!v||c._text.includes(v);c.hidden=!ok;ok&&n++;});g.head.hidden=!n;});});
 // ---- the chip row follows the section on screen
 const chips=[...document.querySelectorAll('.chips .chip')];
 if('IntersectionObserver' in window&&chips.length){const io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){chips.forEach(c=>c.classList.toggle('on',c.getAttribute('href')==='#'+e.target.id));const on=document.querySelector('.chips .chip.on');on&&on.scrollIntoView({inline:'center',block:'nearest'});}});},{rootMargin:'-20% 0px -70% 0px'});document.querySelectorAll('h2.cat').forEach(x=>io.observe(x));}
@@ -130,7 +155,22 @@ chips[0]&&chips[0].classList.add('on');
 })();
 if(MODE==='qr_menu')return;
 // ---- cart
-function add(it,s,mods){const sig=mods.map(m=>m.group+':'+m.option).sort().join(',');const k=it.sku+'|'+s.size+'|'+sig;const l=cart.find(x=>x.k===k);const each=s.price+mods.reduce((a,m)=>a+m.price,0);l?l.qty++:cart.push({k,sku:it.sku,name:it.name,size:s.size,mods,price:each,qty:1});render();}
+function add(it,s,mods,quiet){if(it.sold_out)return;const sig=mods.map(m=>m.group+':'+m.option).sort().join(',');const k=it.sku+'|'+s.size+'|'+sig;const l=cart.find(x=>x.k===k);const each=s.price+mods.reduce((a,m)=>a+m.price,0);l?l.qty=Math.min(50,l.qty+1):cart.push({k,sku:it.sku,name:it.name,size:s.size,mods,price:each,qty:1});render();if(!quiet)toast(it);}
+function quickAdd(it){const s=it.sizes[0];(it.groups&&it.groups.some(g=>g.min>0))?choose(it,s):add(it,s,[],true);}
+// ---- upselling: what the venue pairs with the items in the basket, else a course the basket is missing
+function suggestions(base){
+  const inCart=new Set(cart.map(l=>l.sku)),out=[],push=x=>{if(x&&!x.sold_out&&!inCart.has(x.sku)&&!out.includes(x))out.push(x);};
+  (base?[base]:cart.map(l=>ITEMS[l.sku])).forEach(it=>it&&(it.goes_with||[]).forEach(k=>push(ITEMS[k])));
+  if(!base&&out.length<3){const has=new Set(cart.map(l=>(ITEMS[l.sku]||{}).course||''));
+    ['Beverages','Dessert'].forEach(w=>{if(!has.has(w))Object.values(ITEMS).filter(x=>x.course===w).slice(0,2).forEach(push);});}
+  return out.slice(0,4);
+}
+let toastT=null;
+function toast(it){
+  const t=$('toast'),sg=suggestions(it);clearTimeout(toastT);t.replaceChildren(h('div',{},'Added '+it.name+' to your basket'));
+  if(sg.length){t.append(h('div',{class:'small',style:'opacity:.85;margin-top:6px'},'Goes well with:'),h('div',{class:'tc'},sg.map(x=>h('button',{type:'button',onclick:()=>{quickAdd(x);}},'+ '+x.name+' '+fmt(x.sizes[0].price)))));}
+  t.classList.add('on');toastT=setTimeout(()=>t.classList.remove('on'),sg.length?6500:1800);
+}
 // ---- choices (modifier groups): a small dialog, defaults ticked, limits enforced as the guest picks
 function choose(it,s){
   const dlg=$('choose');dlg.replaceChildren();const err=h('p',{class:'err',role:'alert'});
@@ -153,10 +193,23 @@ function total(){return cart.reduce((a,l)=>a+l.price*l.qty,0);}
 function render(){
   const n=cart.reduce((a,l)=>a+l.qty,0);$('bar').hidden=!n;$('cnt').textContent=n+(n===1?' item':' items');$('sum').textContent=fmt(total());
   const box=$('lines');box.replaceChildren();
-  cart.forEach(l=>box.append(h('div',{class:'tot',style:'align-items:center'},h('div',{},h('b',{},l.name),l.size?h('span',{class:'muted small'},' '+l.size):'',(l.mods&&l.mods.length)?h('div',{class:'muted small'},l.mods.map(m=>m.option).join(', ')):''),h('div',{class:'q'},h('button',{type:'button','aria-label':'Less',onclick:()=>{l.qty--;if(l.qty<1)cart.splice(cart.indexOf(l),1);render();}},'−'),h('span',{},l.qty),h('button',{type:'button','aria-label':'More',onclick:()=>{if(l.qty<50)l.qty++;render();}},'+')),h('span',{class:'price'},fmt(l.price*l.qty)))));
+  if(!cart.length)box.append(h('div',{class:'empty'},'Your basket is empty. Add something from the menu.'));
+  cart.forEach(l=>{const it=ITEMS[l.sku],gone=it&&it.sold_out;box.append(h('div',{class:'ln'+(gone?' bad':'')},
+    h('div',{class:'nm'},h('b',{},l.name),l.size?h('span',{class:'muted small'},' · '+l.size):'',gone?h('span',{class:'badge-so'},'Sold out'):'',(l.mods&&l.mods.length)?h('div',{class:'muted small'},l.mods.map(m=>m.option).join(', ')):''),
+    h('span',{class:'price'},fmt(l.price*l.qty)),
+    h('div',{class:'ctl'},h('div',{class:'q'},h('button',{type:'button','aria-label':'Less of '+l.name,onclick:()=>{l.qty--;if(l.qty<1)cart.splice(cart.indexOf(l),1);render();}},'−'),h('span',{'aria-live':'polite'},l.qty),h('button',{type:'button','aria-label':'More of '+l.name,onclick:()=>{if(l.qty<50)l.qty++;render();}},'+')),
+      h('button',{type:'button',class:'rm','aria-label':'Remove '+l.name,onclick:()=>{cart.splice(cart.indexOf(l),1);render();}},'Remove'))));});
+  if(cart.length>1)box.append(h('button',{type:'button',class:'rm',style:'margin-top:8px;border:0;background:none;color:var(--muted);cursor:pointer',onclick:()=>{if(confirm('Remove everything from your basket?')){cart.length=0;render();}}},'Clear basket'));
+  const ups=$('ups'),sg=cart.length?suggestions():[];ups.hidden=!sg.length;ups.replaceChildren();
+  if(sg.length){ups.append(h('h3',{},'Make it complete'),h('div',{class:'row2'},sg.map(x=>h('div',{class:'u'},h('b',{},x.name),x.pitch?h('span',{class:'small muted'},x.pitch):'',h('span',{class:'price'},fmt(x.sizes[0].price)),h('button',{class:'add',type:'button',onclick:()=>quickAdd(x)},'+ Add')))));}
+  CARDS.forEach(c=>{const q=cart.filter(l=>l.sku===c._it.sku).reduce((a,l)=>a+l.qty,0);c._inb.textContent=q?q+' in your basket':'';c._inb.classList.toggle('on',q>0);});
+  const bad=cart.some(l=>ITEMS[l.sku]&&ITEMS[l.sku].sold_out);const pb=$('place');if(pb&&!CLOSED)pb.disabled=bad||!document.querySelector('input[name=pay]');
   if(!cart.length&&$('sheet').classList.contains('on'))$('sheet').classList.remove('on');
   quoteSoon();
 }
+// ---- an open page learns what has sold out meanwhile
+{const poll=async()=>{try{const r=await fetch(@json(route('web.stock',$w->slug)),{headers:{Accept:'application/json'}});const j=await r.json();const off=new Set(j.sold_out||[]);let ch=false;Object.values(ITEMS).forEach(it=>{const v=off.has(it.sku);if(v!==!!it.sold_out){it.sold_out=v;ch=true;}});
+  if(ch){CARDS.forEach(c=>{const it=c._it;c.classList.toggle('gone',!!it.sold_out);c.querySelectorAll('.sizes .add').forEach(b=>b.disabled=!!it.sold_out);const bd=c.querySelector('.badge-so');if(it.sold_out&&!bd)c.querySelector('b').append(h('span',{class:'badge-so'},'Sold out'));if(!it.sold_out&&bd)bd.remove();});if(typeof render==='function'&&MODE!=='qr_menu')render();}}catch(e){}};setInterval(poll,60000);}
 $('open').onclick=()=>{$('sheet').classList.add('on');setupMap();quoteSoon();};$('close').onclick=()=>$('sheet').classList.remove('on');
 // ---- table line (dine-in)
 function tableNow(){return MODE==='dine_in'?(TABLE||($('tableSel')?$('tableSel').value.trim():'')):'';}

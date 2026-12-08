@@ -20,6 +20,7 @@ Route::prefix('v1/sync')->middleware(['site.token', 'throttle:600,1'])->group(fu
     Route::get('commands', [SyncController::class, 'commands']);
     Route::get('online-orders', [\App\Http\Controllers\Api\OnlineOrderSyncController::class, 'index']);
     Route::post('online-orders/ack', [\App\Http\Controllers\Api\OnlineOrderSyncController::class, 'ack']);
+    Route::post('online-orders/stock', [\App\Http\Controllers\Api\OnlineOrderSyncController::class, 'stock']);
     Route::post('online-orders/states', [\App\Http\Controllers\Api\OnlineOrderSyncController::class, 'states']);
     Route::post('commands/{id}/result', [SyncController::class, 'commandResult'])->whereNumber('id');
     Route::post('ack', [SyncController::class, 'ack']);
@@ -34,6 +35,12 @@ Route::prefix('v1/sync')->middleware(['site.token', 'throttle:600,1'])->group(fu
     Route::post('customers/assist/verify', [CustomerSyncController::class, 'assistVerify'])->middleware('throttle:20,1');
     Route::get('bookings', [\App\Http\Controllers\Api\BookingSyncController::class, 'feed']);
     Route::post('floor', [\App\Http\Controllers\Api\BookingSyncController::class, 'floor']);
+    Route::get('tickets', [\App\Http\Controllers\Api\TicketSyncController::class, 'events']);
+    Route::post('tickets/sell', [\App\Http\Controllers\Api\TicketSyncController::class, 'sell']);
+    Route::get('tickets/voucher/{code}', [\App\Http\Controllers\Api\TicketSyncController::class, 'voucher'])->where('code', '[A-Za-z0-9 -]{4,20}');
+    Route::post('tickets/voucher/void', [\App\Http\Controllers\Api\TicketSyncController::class, 'voidVoucher']);
+    Route::get('tickets/orders', [\App\Http\Controllers\Api\TicketSyncController::class, 'orderStatuses']);
+    Route::post('tickets/voucher/redeem', [\App\Http\Controllers\Api\TicketSyncController::class, 'redeem']);
     Route::post('reservations/seat', [\App\Http\Controllers\Api\BookingSyncController::class, 'seat']);
     Route::post('accounts/authorize', [CustomerSyncController::class, 'authorizeAccount']);
     Route::post('vouchers/check', [CustomerSyncController::class, 'voucherCheck']);

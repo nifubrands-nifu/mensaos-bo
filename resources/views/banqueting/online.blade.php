@@ -50,6 +50,15 @@
 @endforelse
 @if($can && $areas->filter(fn ($v) => $v->tables->count())->count())<p class="mt"><button class="btn primary">Save areas</button></p>@endif</form>
 @php($brand = \App\Services\GuestBrandService::forSite($site->id))
+<h2 style="margin-top:22px">Blocked tables and VIP deposits</h2>
+@php($ruled = $areas->filter(fn ($v) => $v->tables->count()))
+<form method="post" action="{{ route('bq.online.rules') }}" class="card" style="max-width:900px">@csrf<input type="hidden" name="site_id" value="{{ $site->id }}">
+<p class="muted">Untick <b>Online</b> to keep a table off the online plan (held for the host stand or walk-ins). Give a section or a table a <b>deposit</b> and guests must pay it to reserve: the largest of the section's deposit, the deposit rules and the chosen tables' deposits is asked. Leave the deposit empty for none.</p>
+@forelse($ruled as $v)<div style="margin-bottom:14px"><b>{{ $v->name }}</b> <span class="muted">· deposit for the whole section</span> <input type="text" name="venue_deposit[{{ $v->id }}]" value="{{ $v->deposit_cents ? number_format($v->deposit_cents / 100, 2, '.', '') : '' }}" placeholder="none" style="width:110px" @disabled(! $can)>
+<table class="nodt" style="margin-top:6px"><thead><tr><th>Table</th><th class="n">Seats</th><th>Online</th><th>Deposit</th></tr></thead><tbody>@foreach($v->tables as $t)<tr><td>{{ $t->label }}</td><td class="n">{{ $t->seats }}</td><td><input type="checkbox" name="table_online[]" value="{{ $t->id }}" {{ $t->online_bookable ? 'checked' : '' }} @disabled(! $can)></td><td><input type="text" name="table_deposit[{{ $t->id }}]" value="{{ $t->deposit_cents ? number_format($t->deposit_cents / 100, 2, '.', '') : '' }}" placeholder="none" style="width:110px" @disabled(! $can)></td></tr>@endforeach</tbody></table></div>
+@empty<p class="muted">No tables yet. They arrive from the POS floor plan.</p>@endforelse
+@if($can && $ruled->count())<p class="mt"><button class="btn primary">Save table rules</button></p>@endif</form>
+
 <h2 style="margin-top:22px">Look of the booking page</h2>
 <p class="muted">Your logo, colours and photos on the page guests see at <a href="{{ route('book.form', $site->code) }}" target="_blank" rel="noopener">{{ route('book.form', $site->code) }}</a>.</p>
 <form class="card" method="post" action="{{ route('bq.online.design') }}" style="max-width:720px">@csrf<input type="hidden" name="site_id" value="{{ $site->id }}">

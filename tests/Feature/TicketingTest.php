@@ -153,4 +153,20 @@ class TicketingTest extends TestCase
         $this->assertSame(403, $this->actingAs($this->user('viewer'))->postJson(route('bq.gate.scan', $e), ['code' => 'X'])->status());
         $this->actingAs($m)->post(route('bq.tickets.refund', $o), ['reason' => 'x'])->assertSessionHasErrors();       // one is used
     }
+
+    public function test_a_site_with_no_account_can_make_one_from_the_sell_online_card(): void
+    {
+        [$m, $e, $acct, $t] = $this->world();
+        $t->enable($m, $e, true);
+        FinancialAccount::query()->update(['is_active' => false]);
+        $o = $this->user('owner');
+        $this->actingAs($o)->get(route('bq.tickets', $e))->assertOk()->assertSee('No account yet for this site')->assertSee('ticket sales" account', false);
+        $this->actingAs($o)->post(route('bq.tickets.account', $e))->assertRedirect();
+        $a = FinancialAccount::where('site_id', $e->site_id)->where('is_active', true)->first();
+        $this->assertNotNull($a);
+        $this->assertStringContainsString('ticket sales', $a->name);
+        $this->actingAs($o)->get(route('bq.tickets', $e))->assertOk()->assertDontSee('No account yet for this site');
+        $t->setOnline($o, $e->refresh(), true, $a->id);
+        $this->assertTrue((bool) $e->refresh()->online_sales);
+    }
 }

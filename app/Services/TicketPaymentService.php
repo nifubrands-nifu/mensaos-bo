@@ -90,6 +90,10 @@ class TicketPaymentService
                 }
                 $total += $n * $t->price_cents;
             }
+            $room = $this->tickets->eventLeft($e);
+            if ($room !== null && array_sum($qty) > $room) {
+                throw new ApiError($room > 0 ? "Only $room ticket(s) left for the whole event." : 'The event is sold out.', 'SOLD_OUT', 409);
+            }
             if ($total > 0) {
                 if (! array_key_exists($method, $this->methods())) {
                     BookingService::fail('method', 'Choose how to pay.');
@@ -189,8 +193,9 @@ class TicketPaymentService
 
             return $o;
         });
-        if (! $again && $settled->status === 'paid' && $settled->email) {
-            $this->email($settled);
+        if (! $again && $settled->status === 'paid') {
+            $settled->email && $this->email($settled);
+            app(TicketDelivery::class)->send($settled);
         }
 
         return $settled;

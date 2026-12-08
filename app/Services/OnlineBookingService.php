@@ -221,7 +221,7 @@ class OnlineBookingService
             $at = BookingService::when($site->id, $date, $time);
             $picked = $tableIds ? $this->pickTables($site, (int) $venueId, $tableIds, $party, $at, (int) $s['duration_min']) : collect();
             $status = $s['auto_confirm'] ? 'confirmed' : 'requested';
-            $deposit = app(ReservationDeposits::class)->askFor($site, $at, $party, $venueId, $status === 'confirmed');
+            $deposit = app(ReservationDeposits::class)->askFor($site, $at, $party, $venueId, $status === 'confirmed', $picked->pluck('id')->all());
             $r = Reservation::create(['site_id' => $site->id, 'number' => DocumentNumbers::next('RSV', $site->id), 'guest_name' => $name, 'phone' => $phone, 'email' => $email ?: null,
                 'party_size' => $party, 'starts_at' => $at, 'duration_min' => $s['duration_min'], 'status' => $status, 'notes' => $notes ?: null, 'venue_id' => $venueId,
                 'source' => 'online', 'request_key' => $key, 'notify' => $chosen ?: null,
@@ -264,10 +264,10 @@ class OnlineBookingService
         $venues = [];
         foreach ($areas as $venue) {
             $busy = $at ? app(FloorPlanService::class)->busy($venue->id, $at, $minutes) : [];
-            $tables = \App\Models\VenueTable::where('venue_id', $venue->id)->where('is_active', true)->orderBy('label')->get()
-                ->map(fn ($t) => ['id' => $t->id, 'label' => $t->label, 'seats' => (int) $t->seats, 'shape' => $t->shape, 'x' => (float) $t->x, 'y' => (float) $t->y, 'free' => $at ? ! isset($busy[$t->id]) : null])->all();
+            $tables = \App\Models\VenueTable::where('venue_id', $venue->id)->where('is_active', true)->where('online_bookable', true)->orderBy('label')->get()
+                ->map(fn ($t) => ['deposit_cents' => (int) $t->deposit_cents, 'id' => $t->id, 'label' => $t->label, 'seats' => (int) $t->seats, 'shape' => $t->shape, 'x' => (float) $t->x, 'y' => (float) $t->y, 'free' => $at ? ! isset($busy[$t->id]) : null])->all();
             if ($tables) {
-                $venues[] = ['id' => $venue->id, 'name' => $venue->name, 'tables' => $tables];
+                $venues[] = ['id' => $venue->id, 'name' => $venue->name, 'deposit_cents' => (int) $venue->deposit_cents, 'tables' => $tables];
             }
         }
         if (! $venues) {
@@ -281,7 +281,7 @@ class OnlineBookingService
     private function pickTables(Site $site, int $venueId, array $ids, int $party, Carbon $at, int $minutes): \Illuminate\Support\Collection
     {
         $venue = \App\Models\Venue::where('id', $venueId)->where('site_id', $site->id)->where('is_active', true)->where('online_bookable', true)->first();
-        $tables = $venue ? \App\Models\VenueTable::where('venue_id', $venue->id)->where('is_active', true)->whereIn('id', $ids)->orderBy('label')->get() : collect();
+        $tables = $venue ? \App\Models\VenueTable::where('venue_id', $venue->id)->where('is_active', true)->where('online_bookable', true)->whereIn('id', $ids)->orderBy('label')->get() : collect();
         if (! $venue || ! self::settings($site)['choose_tables'] || $tables->count() !== count($ids)) {
             throw ValidationException::withMessages(['table_ids' => 'Those tables cannot be chosen online. Please pick again.']);
         }
@@ -296,7 +296,7 @@ class OnlineBookingService
         return $tables;
     }
 
-    public function quote(Site $site, string $date, string $time, int $party, ?int $venueId): array
+    public function quote(Site $site, string $date, string $time, int $party, ?int $venueId, array $tableIds = []): array
     {
         $none = ['deposit' => false, 'cents' => 0, 'text' => null, 'pay_within_hours' => null];
         if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || ! preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time) || $party < 1 || $party > 500) {
@@ -307,7 +307,7 @@ class OnlineBookingService
         } catch (\Throwable) {
             return $none;
         }
-        $f = app(ReservationDeposits::class)->askFor($site, $at, $party, $venueId, false);
+        $f = app(ReservationDeposits::class)->askFor($site, $at, $party, $venueId, false, $tableIds);
         if (! $f) {
             return $none;
         }

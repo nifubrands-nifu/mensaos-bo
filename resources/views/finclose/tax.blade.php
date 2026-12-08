@@ -31,6 +31,7 @@
 <div><label>Item class code</label><input type="text" name="etims_item_class" value="{{ old('etims_item_class', $etims['item_class']) }}" style="width:130px"></div>
 <div><label>Communication key {{ $etims['key_set'] ? '(set)' : '' }}</label><input type="password" name="etims_cmc_key" autocomplete="off" placeholder="{{ $etims['key_set'] ? 'Leave blank to keep' : '' }}"></div>
 <div><label><input type="checkbox" name="etims_enabled" value="1" {{ $etims['enabled'] ? 'checked' : '' }}> On</label></div>
+<div><label><input type="checkbox" name="etims_auto" value="1" {{ $etims['auto'] ? 'checked' : '' }}> Send as it happens</label></div>
 <div><button class="btn primary">Save</button></div></div></form>
 @endif
 <div class="card"><table><thead><tr><th>Date</th><th>Supplier</th><th>Invoice</th><th class="r">Total</th><th>eTIMS</th><th></th></tr></thead><tbody>
@@ -38,4 +39,11 @@
 <td>{{ $s ? $s->status : 'not sent' }}@if($s && $s->error) <span class="muted">{{ $s->error }}</span>@endif</td>
 <td>@if($etims['ready'] && (! $s || $s->status !== 'accepted'))<form method="post" action="{{ route('finclose.etims.send', $i) }}">@csrf<button class="btn">{{ $s ? 'Send again' : 'Send' }}</button></form>@endif</td></tr>@endforeach</tbody></table>
 @if($invoices->isEmpty())<p class="muted">No approved supplier invoices yet.</p>@endif</div>
+<h2>Sales and refunds sent to eTIMS</h2>
+<p class="sub">Customer invoices, event invoices and Sales Record sales are reported once each; credit notes and voids are reported as refunds. Payments are logged against the sale (KRA has no separate payment message). Deposits are not reported until the sale is fully paid.
+@if($can && $etims['ready'])<form method="post" action="{{ route('finclose.etims.events.send') }}" style="display:inline">@csrf <button class="btn">Send everything waiting</button></form>@endif</p>
+<div class="card"><table><thead><tr><th>When</th><th>Event</th><th>Document</th><th class="r">Amount</th><th>Status</th><th>KRA invoice</th></tr></thead><tbody>
+@foreach($events as $e)<tr><td>{{ $e->created_at->format('Y-m-d H:i') }}</td><td>{{ ['sale' => 'Sale', 'payment' => 'Payment', 'credit_note' => 'Refund'][$e->kind] ?? $e->kind }}</td><td>{{ str_replace('_', ' ', $e->doc_type) }} #{{ $e->doc_id }}</td><td class="r">{{ number_format($e->amount_cents / 100, 2) }}</td>
+<td>{{ $e->status }}@if($e->error) <span class="muted">{{ $e->error }}</span>@endif</td><td>{{ $e->cu_invoice_no }}</td></tr>@endforeach</tbody></table>
+@if($events->isEmpty())<p class="muted">Nothing yet.</p>@endif</div>
 @endsection

@@ -117,7 +117,8 @@ class Messenger
                 return;
             }
             $ev = app(IntegrationService::class)->callSystem($i, 'send', ['channel' => $m->channel, 'to' => $m->to, 'message' => $m->body, 'sender' => (string) ($i->settings['sender'] ?? ''), 'reference' => $m->dedupe_key,
-                'template' => $m->template ?: null, 'params' => $m->params ? json_decode($m->params, true) : null], 'om-'.$m->id.'-'.substr(md5($m->dedupe_key), 0, 12));
+                'template' => $m->template ?: null, 'params' => $m->params && ! $m->template ? null : ($m->params ? json_decode($m->params, true) : null),
+                'document_url' => $m->template ? null : (json_decode((string) $m->params, true)['document_url'] ?? null), 'filename' => $m->template ? null : (json_decode((string) $m->params, true)['filename'] ?? null)], 'om-'.$m->id.'-'.substr(md5($m->dedupe_key), 0, 12));
             match ($ev->status) {
                 'ok' => DB::table('outbound_messages')->where('id', $m->id)->update(['status' => 'sent', 'sent_at' => now(), 'attempts' => $m->attempts + 1, 'provider_ref' => $ev->external_ref, 'last_error' => null, 'updated_at' => now()]),
                 'unknown' => DB::table('outbound_messages')->where('id', $m->id)->update(['status' => 'unknown', 'attempts' => $m->attempts + 1, 'last_error' => 'The service may or may not have sent it. Check with the provider before sending again.', 'updated_at' => now()]),

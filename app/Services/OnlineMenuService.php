@@ -68,6 +68,7 @@ class OnlineMenuService
         $site = $w->site;
         $prices = $this->prices($site);
         $off = ConfigEntry::where('entity', 'item_availability')->where('is_active', true)->get()->filter(fn ($r) => $this->here($r, $site) && ! ($r->data['available'] ?? true))->pluck('data.item')->map(fn ($c) => mb_strtolower($c))->flip();
+        $gone = \App\Models\OnlineSoldout::where('site_id', $site->id)->pluck('sku')->map(fn ($c) => mb_strtolower($c))->flip();   // cannot be prepared right now: shown, but not orderable
         $cats = ConfigEntry::where('entity', 'category')->where('is_active', true)->get()->keyBy('code');
         $mods = ConfigEntry::where('entity', 'modifier_group')->where('is_active', true)->get()->keyBy('code');
         $manual = $w->menu && ! $w->menu->auto ? collect($w->menu->items ?? [])->keyBy(fn ($i) => mb_strtolower($i['sku'])) : null;
@@ -90,6 +91,7 @@ class OnlineMenuService
             $cat = $catCode ? ($cats[$catCode[0]]->name ?? 'Menu') : 'Menu';
             $groups[$cat][] = ['sku' => $sku, 'name' => ($ov['name'] ?? '') !== '' ? $ov['name'] : $i->name, 'description' => ($ov['description'] ?? '') !== '' ? $ov['description'] : (string) ($i->data['description'] ?? ''),
                 'image' => ! empty($i->data['image']) ? route('web.image', [$w->slug, $i->data['image']]) : null, 'allergens' => (string) ($i->data['allergens'] ?? ''),
+                'sold_out' => isset($gone[$sku]), 'pitch' => (string) ($i->data['pitch'] ?? ''), 'goes_with' => array_values(array_map('mb_strtolower', (array) ($i->data['goes_with'] ?? []))), 'course' => (string) ($i->data['course'] ?? ''),
                 'groups' => $this->groupsOf((array) ($i->data['modifier_groups'] ?? []), $mods),
                 'sizes' => collect($sizes)->map(fn ($p, $s) => ['size' => (string) $s, 'price' => round($p, 2)])->values()->all()];
             $n++;

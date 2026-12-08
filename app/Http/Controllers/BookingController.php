@@ -227,6 +227,21 @@ class BookingController extends Controller
         return view('banqueting.event_form', ['e' => null, 'sites' => $this->sites($r), 'venues' => Venue::where('is_active', true)->orderBy('name')->get(), 'key' => (string) Str::uuid(), 'tz' => null]);
     }
 
+    /** The simple form for an event the site hosts itself and sells tickets for. */
+    public function ticketedNew(Request $r)
+    {
+        return view('banqueting.ticketed_form', ['sites' => $this->sites($r), 'venues' => Venue::where('is_active', true)->orderBy('name')->get(), 'key' => (string) Str::uuid()]);
+    }
+
+    public function ticketedStore(Request $r)
+    {
+        return $this->guard(function () use ($r) {
+            $e = $this->events->createTicketed($r->user(), $r->all());
+
+            return redirect()->route('bq.tickets', $e)->with('ok', $e->number.' is ready. Add ticket types and prices below (an entrance fee, a voucher, or a special package).');
+        });
+    }
+
     public function eventStore(Request $r)
     {
         return $this->guard(function () use ($r) {
@@ -387,6 +402,26 @@ class BookingController extends Controller
                     \App\Services\Audit::record('venue.online', 'venue', $v->id, ['online_bookable' => ! $want], ['online_bookable' => $want], null, $site->id);
                 }
             }
+        });
+    }
+
+    /** Which tables are kept off the online plan, and the deposits that make a VIP section or table reservable. */
+    public function onlineRules(Request $r)
+    {
+        $site = Site::findOrFail((int) $r->input('site_id'));
+
+        return $this->done('Table rules saved.', function () use ($r, $site) {
+            \App\Services\BookingService::need($r->user(), 'bookings.setup');
+            \App\Services\BookingService::scope($r->user(), $site->id);
+            $money = fn ($v, $f) => trim((string) $v) === '' ? 0 : \App\Services\BookingService::cents($v, $f, true);
+            $online = array_map('intval', (array) $r->input('table_online', []));
+            foreach (Venue::where('site_id', $site->id)->get() as $v) {
+                $v->update(['deposit_cents' => $money($r->input('venue_deposit.'.$v->id), 'venue_deposit')]);
+                foreach (\App\Models\VenueTable::where('venue_id', $v->id)->get() as $t) {
+                    $t->update(['online_bookable' => in_array($t->id, $online, true), 'deposit_cents' => $money($r->input('table_deposit.'.$t->id), 'table_deposit')]);
+                }
+            }
+            \App\Services\Audit::record('venue.online_rules', 'site', $site->id, null, ['blocked' => \App\Models\VenueTable::whereIn('venue_id', Venue::where('site_id', $site->id)->pluck('id'))->where('online_bookable', false)->count()], null, $site->id);
         });
     }
 

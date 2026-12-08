@@ -175,6 +175,20 @@ class OnlineOrderService
         return $out;
     }
 
+    /** The till's out-of-stock list for an outlet: replaces the rows the till set earlier, leaves the ones set in the Back Office. */
+    public function posSoldOut(\App\Models\Site $site, array $skus): int
+    {
+        $skus = collect($skus)->map(fn ($s) => mb_strtolower(trim((string) $s)))->filter()->unique()->take(2000)->values();
+        \Illuminate\Support\Facades\DB::transaction(function () use ($site, $skus) {
+            \App\Models\OnlineSoldout::where('site_id', $site->id)->where('source', 'pos')->whereNotIn('sku', $skus->all())->delete();
+            foreach ($skus as $k) {
+                \App\Models\OnlineSoldout::firstOrCreate(['site_id' => $site->id, 'sku' => $k, 'source' => 'pos'], ['note' => 'Out of stock at the till']);
+            }
+        });
+
+        return $skus->count();
+    }
+
     /**
      * Price a basket and, for delivery, find the zone and fee. Nothing is stored.
      *
@@ -198,7 +212,7 @@ class OnlineOrderService
         foreach ($this->menus->menu($w)['categories'] as $c) {
             foreach ($c['items'] as $i) {
                 foreach ($i['sizes'] as $s) {
-                    $flat[$i['sku'].'|'.mb_strtolower($s['size'])] = ['name' => $i['name'], 'size' => $s['size'], 'price' => (float) $s['price'], 'sku' => $i['sku'], 'groups' => $i['groups'], 'category' => $c['name']];
+                    $flat[$i['sku'].'|'.mb_strtolower($s['size'])] = ['name' => $i['name'], 'size' => $s['size'], 'price' => (float) $s['price'], 'sku' => $i['sku'], 'groups' => $i['groups'], 'category' => $c['name'], 'sold_out' => ! empty($i['sold_out'])];
                 }
             }
         }
@@ -209,6 +223,7 @@ class OnlineOrderService
         foreach ($raw as $l) {
             $key = mb_strtolower((string) ($l['sku'] ?? '')).'|'.mb_strtolower((string) ($l['size'] ?? ''));
             $f = $flat[$key] ?? $this->fail('lines', 'One of the items is not available any more. Please check your basket.');
+            $f['sold_out'] && $this->fail('lines', $f['name'].' is sold out right now. Please remove it from your basket.');
             $qty = (int) ($l['qty'] ?? 0);
             ($qty >= 1 && $qty <= 50) || $this->fail('lines', 'Quantities must be between 1 and 50.');
             $mods = $this->choices($f['groups'], (array) ($l['mods'] ?? []), $f['name']);

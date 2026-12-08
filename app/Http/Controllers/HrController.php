@@ -229,6 +229,24 @@ class HrController extends Controller
         });
     }
 
+    public function saveSettlement(Request $r)
+    {
+        return $this->guard(function () use ($r) {
+            $this->svc->saveSettlement($r->user(), ['multi' => $r->boolean('multi'), 'managers' => $r->boolean('managers')]);
+
+            return back()->with('ok', 'Bill settlement rules saved. They reach the tills with the next staff update.');
+        });
+    }
+
+    public function restoreTitles(Request $r)
+    {
+        return $this->guard(function () use ($r) {
+            $this->svc->restoreBase($r->user());
+
+            return back()->with('ok', 'Base designations checked: anything missing was added.');
+        });
+    }
+
     public function saveTemplate(Request $r)
     {
         return $this->guard(function () use ($r) {

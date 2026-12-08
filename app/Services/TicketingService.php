@@ -104,15 +104,173 @@ class TicketingService
         if ($from && $to && $to->lte($from)) {
             $this->fail('sales_end', 'Sales must end after they start.');
         }
+        $kind = (string) ($in['kind'] ?? $t?->kind ?? 'entrance');
+        if (! in_array($kind, ['entrance', 'voucher'], true)) {
+            $this->fail('kind', 'Choose entrance fee or redeemable voucher.');
+        }
+        $voucher = 0;
+        if ($kind === 'voucher') {
+            if ($price < 1) {
+                $this->fail('price', 'A voucher ticket needs a price.');
+            }
+            $voucher = ($in['voucher_value'] ?? '') === '' ? (array_key_exists('voucher_value', $in) || ! $t || $t->kind !== 'voucher' ? $price : (int) $t->voucher_cents) : BookingService::cents($in['voucher_value'], 'voucher_value', true);
+            if ($voucher < 1 || $voucher > $price * 5) {
+                $this->fail('voucher_value', 'The voucher value is more than zero and at most five times the price.');
+            }
+        }
+        $items = array_key_exists('package_items', $in) && $in['package_items'] !== null ? $this->packageItems((string) $in['package_items']) : null;
+        $overall = $this->capacityRoom($e, $t, (int) $cap);
+        if ($overall !== null) {
+            $this->fail('capacity', $overall);
+        }
         $data = ['name' => $name, 'price_cents' => $price, 'capacity' => (int) $cap, 'per_order_max' => (int) $max, 'sales_start' => $from, 'sales_end' => $to,
+            'kind' => $kind, 'voucher_cents' => $voucher, 'is_package' => $items !== null ? $items !== [] : (bool) ($t?->is_package), 'description' => array_key_exists('description', $in) ? (mb_substr(trim((string) $in['description']), 0, 255) ?: null) : $t?->description,
             'is_active' => ! array_key_exists('is_active', $in) || ! empty($in['is_active'])];
         if ($t && $price !== (int) $t->price_cents && $this->sold($t) > 0) {
             $this->fail('price', 'Tickets of this type are already sold. Add a new ticket type for the new price.');
         }
         $saved = $t ? tap($t)->update($data) : TicketType::create($data + ['event_id' => $e->id]);
+        if ($items !== null) {
+            \App\Models\TicketPackageItem::where('ticket_type_id', $saved->id)->delete();
+            foreach ($items as $i => $row) {
+                \App\Models\TicketPackageItem::create($row + ['ticket_type_id' => $saved->id, 'sort' => $i]);
+            }
+        }
         Audit::record($t ? 'tickets.type_update' : 'tickets.type_create', 'ticket_type', $saved->id, null, ['price_cents' => $price, 'capacity' => (int) $cap], null, $e->site_id);
 
         return $saved;
+    }
+
+    /**
+     * The menu of a package, one line per row: "SKU | quantity | special price" (the price per portion, tax included; blank = the menu price).
+     * Unknown menu items are refused so a package never promises something that cannot be costed or served.
+     *
+     * @return list<array{sku: string, name: string, size: ?string, qty: int, special_price_cents: int}>
+     */
+    public function packageItems(string $text): array
+    {
+        $out = [];
+        foreach (preg_split('/\R/', trim($text)) ?: [] as $n => $line) {
+            $line = trim($line);
+            if ($line === '') {
+                continue;
+            }
+            $parts = array_map('trim', explode('|', $line));
+            $sku = strtoupper($parts[0] ?? '');
+            $item = $sku === '' ? null : \App\Models\ConfigEntry::where('entity', 'item')->whereRaw('upper(code) = ?', [$sku])->where('is_active', true)->first();
+            if (! $item) {
+                $this->fail('package_items', 'Line '.($n + 1).': "'.$parts[0].'" is not an active menu item code.');
+            }
+            $qty = (int) ($parts[1] ?? 1);
+            if ($qty < 1 || $qty > 50) {
+                $this->fail('package_items', 'Line '.($n + 1).': the quantity is 1 to 50.');
+            }
+            $price = ($parts[2] ?? '') === '' ? 0 : BookingService::cents($parts[2], 'package_items', true);
+            $out[] = ['sku' => $item->code, 'name' => mb_substr($item->name, 0, 120), 'size' => null, 'qty' => $qty, 'special_price_cents' => $price];
+        }
+        if (count($out) > 30) {
+            $this->fail('package_items', 'A package has at most 30 lines.');
+        }
+
+        return $out;
+    }
+
+    /** The package as text again, for the edit box. */
+    public function packageText(TicketType $t): string
+    {
+        return \App\Models\TicketPackageItem::where('ticket_type_id', $t->id)->orderBy('sort')->get()
+            ->map(fn ($i) => $i->sku.' | '.$i->qty.' | '.($i->special_price_cents ? number_format($i->special_price_cents / 100, 2, '.', '') : ''))->implode("\n");
+    }
+
+    /**
+     * What a package costs to make against what it is sold for: each line's recipe cost, the special price against the menu price, and the totals.
+     *
+     * @return array{lines: list<array<string, mixed>>, cost_cents: ?int, menu_cents: ?int, special_cents: int, price_cents: int, food_cost_pct: ?float, margin_cents: ?int, complete: bool}
+     */
+    public function packageCosting(TicketType $t, float $vatPct = 16.0): array
+    {
+        $costing = app(\App\Services\RecipeCostingService::class);
+        $lines = [];
+        $cost = 0.0;
+        $menu = 0.0;
+        $special = 0;
+        $complete = true;
+        foreach (\App\Models\TicketPackageItem::where('ticket_type_id', $t->id)->orderBy('sort')->get() as $i) {
+            $sheet = $costing->sheet($i->sku, $i->size);
+            $unit = $sheet['total_cents'] ?? null;
+            $menuPrice = $sheet['price_cents'] ?? null;
+            $complete = $complete && $unit !== null;
+            $unit !== null && $cost += $unit * $i->qty;
+            $menuPrice !== null && $menu += $menuPrice * $i->qty;
+            $each = $i->special_price_cents ?: (int) round((float) $menuPrice);
+            $special += $each * $i->qty;
+            $lines[] = ['sku' => $i->sku, 'name' => $i->name, 'qty' => (int) $i->qty, 'cost_cents' => $unit === null ? null : (int) round($unit), 'menu_cents' => $menuPrice === null ? null : (int) round($menuPrice), 'special_cents' => $each];
+        }
+        $net = $t->price_cents / (1 + $vatPct / 100);
+
+        return ['lines' => $lines, 'cost_cents' => $lines && $complete ? (int) round($cost) : null, 'menu_cents' => $lines ? (int) round($menu) : null, 'special_cents' => $special, 'price_cents' => (int) $t->price_cents,
+            'food_cost_pct' => $lines && $complete && $net > 0 ? round($cost / $net * 100, 1) : null, 'margin_cents' => $lines && $complete ? (int) round($net - $cost) : null, 'complete' => $complete];
+    }
+
+    /** Tickets still available for the whole event: its own limit and the room's size, whichever is smaller. null = no overall limit set. */
+    public function eventLeft(Event $e): ?int
+    {
+        $cap = $this->eventCap($e);
+
+        return $cap === null ? null : max(0, $cap - Ticket::where('event_id', $e->id)->where('status', '!=', 'void')->count());
+    }
+
+    /** The most tickets the whole event may sell: the limit set on the event, never above what the room holds. */
+    public function eventCap(Event $e): ?int
+    {
+        $v = \App\Models\Venue::find($e->venue_id);
+        $room = $v ? max((int) $v->seated_capacity, (int) $v->standing_capacity) : null;
+        $own = $e->ticket_capacity ? (int) $e->ticket_capacity : null;
+
+        return $own !== null && $room ? min($own, $room) : ($own ?? ($room ?: null));
+    }
+
+    /** A message when giving this type that capacity would take the event past its overall limit; null when it fits. */
+    private function capacityRoom(Event $e, ?TicketType $t, int $cap): ?string
+    {
+        $limit = $this->eventCap($e);
+        if ($limit === null) {
+            return null;
+        }
+        $others = (int) TicketType::where('event_id', $e->id)->where('is_active', true)->when($t, fn ($q) => $q->where('id', '!=', $t->id))->sum('capacity');
+        if ($others + $cap > $limit) {
+            return 'The event can take '.$limit.' tickets in all ('.$others.' are already set aside for other ticket types), so this type can have at most '.max(0, $limit - $others).'.';
+        }
+
+        return null;
+    }
+
+    /** Set the whole-event ticket limit and where tickets are sold. */
+    public function saveSettings(User $by, Event $e, array $in): Event
+    {
+        $e = $this->eventFor($by, $e);
+        $cap = $in['ticket_capacity'] ?? '';
+        if ($cap !== '' && $cap !== null && (! is_numeric($cap) || (int) $cap < 1 || (int) $cap > 100000)) {
+            $this->fail('ticket_capacity', 'The most tickets for the event is 1 to 100000, or blank.');
+        }
+        $cap = ($cap === '' || $cap === null) ? null : (int) $cap;
+        $channel = (string) ($in['sales_channel'] ?? 'both');
+        if (! in_array($channel, ['online', 'both'], true)) {
+            $this->fail('sales_channel', 'Choose online only, or online and at the counter.');
+        }
+        $sold = Ticket::where('event_id', $e->id)->where('status', '!=', 'void')->count();
+        $room = \App\Models\Venue::find($e->venue_id);
+        $roomMax = $room ? max((int) $room->seated_capacity, (int) $room->standing_capacity) : 0;
+        if ($cap !== null && $roomMax && $cap > $roomMax) {
+            $this->fail('ticket_capacity', 'The venue holds '.$roomMax.' guests, so the event cannot sell more than that.');
+        }
+        if ($cap !== null && $cap < $sold) {
+            $this->fail('ticket_capacity', $sold.' tickets are already sold.');
+        }
+        $e->update(['ticket_capacity' => $cap, 'sales_channel' => $channel]);
+        Audit::record('tickets.settings', 'event', $e->id, null, ['ticket_capacity' => $cap, 'sales_channel' => $channel], null, $e->site_id);
+
+        return $e;
     }
 
     public function sold(TicketType $t): int
@@ -127,7 +285,19 @@ class TicketingService
      */
     public function sell(User $by, Event $e, array $in, ?string $key = null): TicketOrder
     {
-        $e = $this->eventFor($by, $e);
+        return $this->sellCore($by, $this->eventFor($by, $e), $in, $key);
+    }
+
+    /** A sale rung up on a till: the money is the till's (it comes back through the shift), so no Back Office account is touched. */
+    public function sellForPos(Site $site, array $in, ?string $key = null): TicketOrder
+    {
+        $e = Event::where('id', (int) ($in['event_id'] ?? 0))->where('site_id', $site->id)->first() ?? throw new ApiError('No such event for this site.', 'NOT_FOUND', 404);
+
+        return $this->sellCore(null, $e, ['channel' => 'pos'] + $in, $key);
+    }
+
+    private function sellCore(?User $by, Event $e, array $in, ?string $key = null): TicketOrder
+    {
         $key = $key ? mb_substr(trim($key), 0, 64) : null;
         if ($key && ($same = TicketOrder::where('request_key', $key)->first())) {
             return $same;
@@ -159,9 +329,17 @@ class TicketingService
             if ($e->ends_at->lt(now())) {
                 throw new ApiError('This event has finished.', 'BAD_STATE', 409);
             }
+            $channel = in_array(($in['channel'] ?? 'counter'), ['counter', 'pos'], true) ? ($in['channel'] ?? 'counter') : 'counter';
+            if ($e->sales_channel === 'online') {
+                throw new ApiError('This event sells tickets online only.', 'BAD_STATE', 409);
+            }
             $types = TicketType::where('event_id', $e->id)->whereIn('id', array_keys($qty))->lockForUpdate()->get()->keyBy('id');
             $total = 0;
             $count = 0;
+            $room = $this->eventLeft($e);
+            if ($room !== null && array_sum($qty) > $room) {
+                throw new ApiError($room > 0 ? "Only $room ticket(s) left for the whole event." : 'The event is sold out.', 'SOLD_OUT', 409);
+            }
             foreach ($qty as $id => $n) {
                 $t = $types->get($id) ?? $this->fail('qty', 'One of those tickets is not for this event.');
                 if (! $t->is_active) {
@@ -185,18 +363,19 @@ class TicketingService
                 $this->fail('method', 'Choose how the guest paid.');
             }
             $ref = trim((string) ($in['reference'] ?? ''));
-            if ($total > 0 && $method !== 'cash' && ($ref === '' || mb_strlen($ref) > 80)) {
+            if ($total > 0 && $channel !== 'pos' && $method !== 'cash' && ($ref === '' || mb_strlen($ref) > 80)) {
                 $this->fail('reference', 'Enter the payment reference (M-Pesa code, card slip or transfer number).');
             }
             $fa = null;
-            if ($total > 0) {
+            if ($total > 0 && $channel !== 'pos') {
                 $fa = app(FinanceService::class)->lockAccountFor($by, (int) ($in['financial_account_id'] ?? 0));
                 if ($fa->site_id !== $e->site_id) {
                     $this->fail('financial_account_id', 'Choose an account of this event\'s site.');
                 }
             }
             $order = TicketOrder::create(['number' => 'TKO-PENDING-'.bin2hex(random_bytes(4)), 'event_id' => $e->id, 'site_id' => $e->site_id, 'buyer_name' => $buyer, 'phone' => $phone ?: null, 'email' => $email ?: null,
-                'total_cents' => $total, 'method' => $method, 'reference' => $ref ?: null, 'financial_account_id' => $fa?->id, 'request_key' => $key, 'created_by' => $by->id]);
+                'total_cents' => $total, 'method' => $method, 'reference' => $ref ?: null, 'financial_account_id' => $fa?->id, 'request_key' => $key, 'created_by' => $by?->id,
+                'channel' => $channel, 'pos_ref' => mb_substr(trim((string) ($in['pos_ref'] ?? '')), 0, 60) ?: null]);
             $order->update(['number' => 'TKO-'.str_pad((string) $order->id, 6, '0', STR_PAD_LEFT)]);
             $i = 0;
             foreach ($qty as $id => $n) {
@@ -209,7 +388,8 @@ class TicketingService
                 $entry = app(FinanceService::class)->postEntry($fa, $total, 'ticket_sale', $by, ['ref_type' => 'ticket_order', 'ref_id' => $order->id, 'reference' => $ref ?: $order->number, 'reason' => "Tickets for {$e->number}"]);
                 $order->update(['account_entry_id' => $entry->id]);
             }
-            Audit::record('tickets.sell', 'ticket_order', $order->id, null, ['tickets' => $count, 'total_cents' => $total, 'method' => $method], null, $e->site_id);
+            Audit::record('tickets.sell', 'ticket_order', $order->id, null, ['tickets' => $count, 'total_cents' => $total, 'method' => $method, 'channel' => $channel], null, $e->site_id);
+            DB::afterCommit(fn () => app(TicketDelivery::class)->send($order->refresh()));
 
             return $order;
         });
@@ -314,7 +494,7 @@ class TicketingService
             if (! $t) {
                 return ['result' => 'unknown', 'message' => 'No such ticket.'];
             }
-            $info = fn (Ticket $x) => ['code' => $x->code, 'holder' => $x->holder_name, 'type' => TicketType::whereKey($x->ticket_type_id)->value('name'), 'used_at' => $x->used_at?->toIso8601String(), 'event' => Event::whereKey($x->event_id)->value('name')];
+            $info = fn (Ticket $x) => ['code' => $x->code, 'holder' => $x->holder_name, 'type' => TicketType::whereKey($x->ticket_type_id)->value('name'), 'kind' => TicketType::whereKey($x->ticket_type_id)->value('kind'), 'voucher_left_cents' => max(0, (int) $x->voucher_cents - (int) $x->voucher_used_cents), 'used_at' => $x->used_at?->toIso8601String(), 'event' => Event::whereKey($x->event_id)->value('name')];
             if ($t->event_id !== $e->id) {
                 return ['result' => 'other_event', 'message' => 'This ticket is for '.Event::whereKey($t->event_id)->value('name').'.', 'ticket' => $info($t)];
             }
@@ -337,6 +517,67 @@ class TicketingService
             Audit::record('tickets.admit', 'ticket', $t->id, null, ['code' => $t->code], null, $e->site_id);
 
             return ['result' => 'admitted', 'message' => 'Welcome.', 'ticket' => $info($t->refresh())];
+        });
+    }
+
+    /** What a voucher ticket still has to spend, for the till to look up. @return array<string, mixed>|null */
+    public function voucherInfo(string $raw, ?int $siteId = null): ?array
+    {
+        $t = Ticket::where('code', self::normalise($raw))->first();
+        if (! $t || $t->voucher_cents < 1) {
+            return null;
+        }
+        $e = Event::find($t->event_id);
+        if ($siteId !== null && $e && $e->site_id !== $siteId) {
+            return null;
+        }
+        $left = $t->voucher_voided_at ? 0 : max(0, (int) $t->voucher_cents - (int) $t->voucher_used_cents);
+        $state = $t->status === 'void' ? 'void' : ($t->voucher_voided_at ? 'cancelled' : ($t->status === 'hold' ? 'unpaid' : ($left < 1 ? 'spent' : ($e && $e->ends_at->copy()->addDays(1)->lt(now()) ? 'expired' : 'ok'))));
+
+        return ['code' => $t->code, 'holder' => $t->holder_name, 'event' => $e?->name, 'value_cents' => (int) $t->voucher_cents, 'left_cents' => $left, 'state' => $state, 'admitted' => $t->status === 'used'];
+    }
+
+    /** Take some or all of a voucher's value off a bill. Safe to repeat with the same reference. @return array<string, mixed> */
+    public function redeemVoucher(string $raw, int $cents, string $ref, ?int $siteId = null): array
+    {
+        return DB::transaction(function () use ($raw, $cents, $ref, $siteId) {
+            $t = Ticket::where('code', self::normalise($raw))->lockForUpdate()->first();
+            $info = $t ? $this->voucherInfo($t->code, $siteId) : null;
+            if (! $t || ! $info) {
+                throw new ApiError('No such voucher.', 'NOT_FOUND', 404);
+            }
+            if ($info['state'] !== 'ok') {
+                throw new ApiError(['cancelled' => 'This voucher was cancelled.', 'void' => 'This ticket was refunded.', 'unpaid' => 'This ticket is not paid for.', 'spent' => 'This voucher is already spent.', 'expired' => 'This voucher has expired.'][$info['state']] ?? 'This voucher cannot be used.', 'BAD_STATE', 409);
+            }
+            $ref = mb_substr(trim($ref), 0, 60);
+            if ($ref !== '' && $t->voucher_ref === $ref && $t->voucher_used_cents > 0) {
+                return $info;
+            }
+            if ($cents < 1 || $cents > $info['left_cents']) {
+                throw new ApiError('The voucher has '.number_format($info['left_cents'] / 100, 2).' left.', 'BAD_AMOUNT', 422);
+            }
+            $t->update(['voucher_used_cents' => $t->voucher_used_cents + $cents, 'voucher_used_at' => now(), 'voucher_ref' => $ref ?: null]);
+            Audit::record('tickets.voucher', 'ticket', $t->id, null, ['cents' => $cents, 'ref' => $ref], null, Event::whereKey($t->event_id)->value('site_id'));
+
+            return $this->voucherInfo($t->code) ?? $info;
+        });
+    }
+
+    /** The till refunded a payment made with this voucher: its value is null and void, what was left too. Safe to repeat. */
+    public function voidVoucher(string $raw, string $reason, ?int $siteId = null): array
+    {
+        return DB::transaction(function () use ($raw, $reason, $siteId) {
+            $t = Ticket::where('code', self::normalise($raw))->lockForUpdate()->first();
+            $info = $t ? $this->voucherInfo($t->code, $siteId) : null;
+            if (! $t || ! $info) {
+                throw new ApiError('No such voucher.', 'NOT_FOUND', 404);
+            }
+            if (! $t->voucher_voided_at) {
+                $t->update(['voucher_voided_at' => now()]);
+                Audit::record('tickets.voucher_void', 'ticket', $t->id, ['left_cents' => $info['left_cents']], ['left_cents' => 0], mb_substr($reason, 0, 200), Event::whereKey($t->event_id)->value('site_id'));
+            }
+
+            return $this->voucherInfo($t->code) ?? $info;
         });
     }
 

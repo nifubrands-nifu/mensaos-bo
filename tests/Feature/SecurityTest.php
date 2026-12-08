@@ -41,7 +41,7 @@ class SecurityTest extends TestCase
                 }
                 continue;
             }
-            if (in_array($uri, ['login', 'up', 'login/mfa', 'support/enter', 'brand-bg'], true) || str_starts_with($uri, 'book/{code}') || str_starts_with($uri, 'w/{slug}') || str_starts_with($uri, 'tickets/{code}') || str_starts_with($uri, 'receipt/') || str_starts_with($uri, 'api/hooks/pay/')) {   // the guest booking pages are public by design (their own tests cover them)
+            if (in_array($uri, ['login', 'up', 'login/mfa', 'support/enter', 'brand-bg'], true) || str_starts_with($uri, 'book/{code}') || str_starts_with($uri, 'w/{slug}') || str_starts_with($uri, 'f/{slug}') || str_starts_with($uri, 'tickets/{code}') || str_starts_with($uri, 'receipt/') || str_starts_with($uri, 'api/hooks/pay/')) {   // the guest booking pages are public by design (their own tests cover them)
                 continue;
             }
             if (! in_array('auth', $mw, true)) {
@@ -65,7 +65,7 @@ class SecurityTest extends TestCase
                 }
             }
             $changes = array_diff($route->methods(), ['GET', 'HEAD']);
-            if ($changes && $perms->isEmpty() && ! $this->ownGuard($route) && ! in_array($uri, ['login', 'logout', 'login/mfa', 'account/mfa', 'account/mfa/off', 'support/end', 'txn/{type}/{id}/delete'], true) && ! str_starts_with($uri, 'api/v1/sync') && ! str_starts_with($uri, 'book/{code}') && ! str_starts_with($uri, 'w/{slug}') && ! str_starts_with($uri, 'tickets/{code}') && ! str_starts_with($uri, 'receipt/') && ! str_starts_with($uri, 'api/hooks/pay/')) {
+            if ($changes && $perms->isEmpty() && ! $this->ownGuard($route) && ! in_array($uri, ['login', 'logout', 'login/mfa', 'account/mfa', 'account/mfa/off', 'support/end', 'txn/{type}/{id}/delete'], true) && ! str_starts_with($uri, 'api/v1/sync') && ! str_starts_with($uri, 'book/{code}') && ! str_starts_with($uri, 'f/{slug}') && ! str_starts_with($uri, 'w/{slug}') && ! str_starts_with($uri, 'tickets/{code}') && ! str_starts_with($uri, 'receipt/') && ! str_starts_with($uri, 'api/hooks/pay/')) {
                 $unguarded[] = implode('|', $changes).' '.$uri;
             }
         }

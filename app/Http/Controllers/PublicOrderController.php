@@ -121,6 +121,14 @@ class PublicOrderController extends Controller
         return response()->json(['status' => $o->status, 'payment' => $o->payment_status, 'note' => $o->payment_status === 'failed' ? (string) $o->payment_ref : null]);
     }
 
+    /** GET stock: the items sold out right now, so a page that has been open a while greys them out. */
+    public function stock(string $slug)
+    {
+        $w = $this->site($slug);
+
+        return response()->json(['sold_out' => \App\Models\OnlineSoldout::where('site_id', $w->site_id)->pluck('sku')->map(fn ($s) => mb_strtolower($s))->unique()->values()]);
+    }
+
     /** The venue's own logo, cover or gallery picture for this website. */
     public function brandImage(string $slug, string $sha)
     {

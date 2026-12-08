@@ -54,6 +54,17 @@ class ArService
         return (int) round((float) $s * 100);
     }
 
+    /** An amount typed on a form, in cents, above zero. */
+    public function priceOne(mixed $v, string $field): int
+    {
+        $c = $this->cents($v, $field);
+        if ($c <= 0) {
+            $this->fail($field, 'The amount must be more than zero.');
+        }
+
+        return $c;
+    }
+
     /**
      * Check and price invoice lines. @param list<array<string, mixed>> $in
      *
@@ -202,6 +213,7 @@ class ArService
         }
         $this->gl->post($inv->issue_date->toDateString(), 'Customer invoice '.$inv->number.' to '.$this->customerName($a), $lines, ['site_id' => $inv->site_id, 'source_type' => 'ar_invoice', 'source_id' => $inv->id, 'source_event' => 'issued']);
         $inv->update(['status' => 'issued', 'ledger_id' => $row->id]);
+        app(EtimsSales::class)->report('sale', 'ar_invoice', $inv->id, '', $inv->site_id, (int) $inv->total_cents, $by);   // a credit invoice is reported to eTIMS when it is issued
         Audit::record('ar_invoice.issue', 'ar_invoice', $inv->id, null, ['number' => $inv->number, 'total_cents' => $inv->total_cents]);
         $this->applyOnAccount($by, $inv->fresh());
 
@@ -236,6 +248,7 @@ class ArService
                     $this->gl->reverse($by, $je, 'Void of '.$inv->number.': '.$reason);
                 }
             }
+            app(EtimsSales::class)->voided('ar_invoice', $inv->id, $inv->site_id, (int) $inv->total_cents, $by);
             $inv->update(['status' => 'void', 'decision_note' => mb_substr(trim($reason), 0, 255)]);
             Audit::record('ar_invoice.void', 'ar_invoice', $inv->id, null, null, $reason);
 
@@ -278,6 +291,7 @@ class ArService
             $jl[] = ['account' => ChartService::byKey('customer_receivable')->id, 'debit' => 0, 'credit' => $p['total'], 'site' => $inv->site_id];
             $this->gl->post(now()->toDateString(), 'Credit note '.$cn->number.' on '.$inv->number.': '.$reason, $jl, ['site_id' => $inv->site_id, 'source_type' => 'ar_credit_note', 'source_id' => $cn->id, 'source_event' => 'issued']);
             $this->allocate($by, $row, $inv->fresh(), min($p['total'], $inv->outstanding()));
+            app(EtimsSales::class)->report('credit_note', 'ar_credit_note', $cn->id, '', $inv->site_id, (int) $p['total'], $by);   // reported to eTIMS as a refund of the invoice
             Audit::record('ar_credit.create', 'ar_credit_note', $cn->id, null, ['total_cents' => $p['total'], 'invoice' => $inv->number], $reason);
 
             return $cn->fresh();
@@ -321,6 +335,7 @@ class ArService
             }
             ArAllocation::create(['ar_invoice_id' => $inv->id, 'ledger_id' => $e->id, 'amount_cents' => $use, 'created_by' => $by->id]);
             $inv->update(['settled_cents' => (int) $inv->settled_cents + $use]);
+            $e->type === 'payment' && app(EtimsSales::class)->report('payment', 'ar_invoice', $inv->id, 'ledger'.$e->id, $inv->site_id, $use, $by);   // a payment is logged against the invoice's eTIMS sale
             Audit::record('ar_invoice.allocate', 'ar_invoice', $inv->id, null, ['ledger' => $e->id, 'amount_cents' => $use]);
 
             return $use;

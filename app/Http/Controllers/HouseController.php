@@ -57,22 +57,39 @@ class HouseController extends Controller
         return view('house.statement', ['title' => $title, 'entries' => $entries->reverse()->values(), 'sites' => Site::pluck('code', 'id'), 'balance' => $run]);
     }
 
-    /** One Staff to pay account per name pasted, skipping employees who already have one. */
+    /** One Staff to pay account per employee ticked, skipping employees who already have one. */
     public function bulkStaff(Request $r, ConfigService $config)
     {
-        $names = collect(preg_split('/\R/', (string) $r->input('names')))->map(fn ($n) => trim($n))->filter()->unique(fn ($n) => mb_strtolower($n))->take(300);
+        $people = \App\Models\Employee::whereIn('number', array_map('strval', (array) $r->input('employees', [])))->whereNotIn('status', ['left'])->get();   // a suspended employee gets an account that starts switched off
         $made = 0;
         $skipped = [];
-        foreach ($names as $n) {
-            $code = 'STAFF-'.strtoupper(substr(preg_replace('/[^A-Za-z0-9]+/', '-', $n), 0, 28)).'-'.strtoupper(substr(sha1(mb_strtolower($n)), 0, 4));
+        foreach ($people as $e) {
+            $code = 'STAFF-'.strtoupper($e->number);
             try {
-                $config->save($r->user(), 'house_account', null, ['code' => $code, 'name' => $n, 'kind' => 'staff', 'employee' => $n, 'site_ids' => (array) $r->input('site_ids', [])]);
+                $config->save($r->user(), 'house_account', null, ['code' => $code, 'name' => $e->display_name, 'kind' => 'staff', 'employee' => strtoupper($e->number), 'site_ids' => (array) $r->input('site_ids', [])]);
                 $made++;
             } catch (ValidationException|ApiError) {
-                $skipped[] = $n;
+                $skipped[] = $e->display_name;
             }
         }
 
-        return back()->with('ok', "Created $made staff account".($made === 1 ? '' : 's').($skipped ? '. Skipped (already have one, or not allowed): '.implode(', ', array_slice($skipped, 0, 10)) : '').'. They reach the POS once a package is published.');
+        return back()->with('ok', "Created $made staff account".($made === 1 ? '' : 's').($skipped ? '. Skipped (already have one, or not allowed): '.implode(', ', array_slice($skipped, 0, 10)) : '').'. They reach the POS once a package is approved and published.');
+    }
+
+    /** Switch an account off or back on from this page. Balances stay; a retired account just stops being offered on the till. */
+    public function toggle(Request $r, ConfigService $config, string $code)
+    {
+        $a = ConfigEntry::where('entity', 'house_account')->where('code', $code)->firstOrFail();
+        try {
+            $a = $config->toggle($r->user(), $a, $r->input('reason'));
+            if ($a->is_active && isset($a->data['auto_disabled'])) {
+                $d = array_diff_key($a->data, ['auto_disabled' => 1]);
+                $a->update(['data' => $d]);
+            }
+        } catch (ApiError $x) {
+            return back()->withErrors(['form' => $x->getMessage()]);
+        }
+
+        return back()->with('ok', $a->name.($a->is_active ? ' is switched on.' : ' is switched off.').' The till changes after the next published configuration.');
     }
 }

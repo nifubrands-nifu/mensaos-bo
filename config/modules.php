@@ -199,6 +199,7 @@ return [
                     $r('Journal', 'accounting.index', ['perm' => 'accounting.view', 'also' => ['accounting.show', 'accounting.new']]),
                     $r('Dimensions', 'accounting.dimensions', ['perm' => 'accounting.view']),
                     $r('Customer Invoices', 'ar.index', ['perm' => 'accounting.view', 'also' => ['ar.show', 'ar.create', 'ar.receive', 'ar.recurring'], 'note' => 'Invoices on credit accounts, receipts, credit notes, recurring invoices']),
+                    $r('Sales Record', 'sales.index', ['perm' => 'accounting.view', 'also' => ['sales.show', 'sales.create', 'sales.edit'], 'note' => 'Other sales: post them, receive payments, print payment receipts']),
                     $r('Companies and Intercompany', 'group.index', ['perm' => 'accounting.view', 'note' => 'Legal entities, their sites, charges and loans between them; group reports are under Finance Reports']),
                     $r('Cost and Profit Centres', 'centres.index', ['perm' => 'accounting.view', 'note' => 'Overhead allocation rules; centre reports are under Finance Reports']),
                     $r('Audit and Controls', 'controls.show', ['perm' => 'accounting.view', 'note' => 'Alerts, segregation of duties, authorisation limits, evidence, transaction history']),

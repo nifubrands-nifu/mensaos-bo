@@ -102,6 +102,87 @@ class AccessController extends Controller
         return view('access.catalogue', ['groups' => AccessCatalogue::grouped(), 'holders' => $holders, 'pos' => (array) config('backoffice.pos_permissions')]);
     }
 
+    // ------------------------------------------------------------ the rights grid (designations across, rights down, like the till's grid)
+
+    public function grid()
+    {
+        $ds = Designation::where('is_active', true)->orderByDesc('is_protected')->orderBy('name')->get();
+        $cells = [];
+        $cond = [];
+        foreach ($ds as $d) {
+            $g = $d->is_protected ? [] : AccessAdmin::grantsOf($d);
+            foreach (AccessCatalogue::codes() as $code => $label) {
+                $cells[$d->id][$code] = $d->is_protected ? 'allow' : ($g[$code]['effect'] ?? 'default');
+                ! empty($g[$code]['conditions']) && $cond[$d->id][$code] = AccessEngine::describe($g[$code]['conditions']);
+            }
+        }
+
+        return view('access.grid', ['ds' => $ds, 'cells' => $cells, 'cond' => $cond, 'groups' => AccessCatalogue::grouped(), 'codes' => AccessCatalogue::codes(), 'can' => auth()->user()->allows('access.manage')]);
+    }
+
+    /** What the staged clicks come to, per designation: new grants, built from today's grants so conditions on untouched cells survive. */
+    private function staged(Request $r): array
+    {
+        $out = [];
+        foreach ((array) $r->input('changes', []) as $did => $cs) {
+            $d = Designation::find((int) $did);
+            if (! $d || $d->is_protected || ! $d->is_active) {
+                continue;
+            }
+            $g = AccessAdmin::grantsOf($d);
+            $n = 0;
+            foreach ((array) $cs as $code => $status) {
+                if (! AccessCatalogue::exists((string) $code) || ! in_array($status, ['allow', 'deny', 'default'], true)) {
+                    continue;
+                }
+                $cur = $g[$code]['effect'] ?? 'default';
+                if ($cur === $status) {
+                    continue;
+                }
+                $status === 'default' ? $g = array_diff_key($g, [$code => 1]) : $g[$code] = ['effect' => $status, 'conditions' => null];
+                $n++;
+            }
+            $n && $out[$d->id] = ['d' => $d, 'grants' => $g, 'version' => $d->version, 'n' => $n];
+        }
+
+        return $out;
+    }
+
+    public function gridReview(Request $r)
+    {
+        $staged = $this->staged($r);
+        if (! $staged) {
+            return redirect()->route('access.grid')->with('ok', 'Nothing changed.');
+        }
+        $rows = collect($staged)->map(fn ($x) => $x + ['impact' => AccessAdmin::impact($x['d'], $x['grants'], $r->user())])->all();
+
+        return view('access.grid_review', ['rows' => $rows, 'codes' => AccessCatalogue::codes(), 'changes' => (array) $r->input('changes', [])]);
+    }
+
+    public function gridSave(Request $r)
+    {
+        $r->validate(['reason' => ['required', 'string', 'max:255']]);
+        $staged = $this->staged($r);
+        $versions = (array) $r->input('versions', []);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($r, $staged, $versions) {
+            foreach ($staged as $id => $x) {
+                AccessAdmin::saveDesignation($r->user(), $x['d'], $x['d']->name, $x['d']->description, $x['grants'], (int) ($versions[$id] ?? $x['version']), (string) $r->input('reason'));
+            }
+        });
+
+        return redirect()->route('access.grid')->with('ok', 'Saved for '.count($staged).' '.\Illuminate\Support\Str::plural('designation', count($staged)).'. The change applies straight away.');
+    }
+
+    public function people()
+    {
+        $users = $this->real()->orderBy('name')->get();
+        $designations = Designation::pluck('name', 'code');
+        $extra = UserDesignation::selectRaw('user_id, count(*) n')->groupBy('user_id')->pluck('n', 'user_id');
+        $over = UserPermission::selectRaw('user_id, count(*) n')->groupBy('user_id')->pluck('n', 'user_id');
+
+        return view('access.people', compact('users', 'designations', 'extra', 'over'));
+    }
+
     // ------------------------------------------------------------ people
 
     public function user(User $user)

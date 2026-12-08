@@ -13,7 +13,16 @@ class SecurityHeaders
         $response = $next($request);
         $h = $response->headers;
         $h->set('X-Content-Type-Options', 'nosniff');
-        $h->set('X-Frame-Options', 'DENY');
+        // the guest feedback form is meant to be embedded on the venue's own website; everything else may never be framed,
+        // except the ticket design preview: a PDF shown in a frame on our own design page ("DENY" blocked it with a browser error)
+        if ($request->route()?->getName() === 'fb.embed') {
+            $h->set('Content-Security-Policy', 'frame-ancestors *');
+        } elseif (in_array($request->route()?->getName(), ['bq.tickets.designs.preview', 'bq.tickets.designs.sample'], true)) {
+            $h->set('X-Frame-Options', 'SAMEORIGIN');   // only our own design page may show it
+            $h->set('Content-Security-Policy', "frame-ancestors 'self'");
+        } else {
+            $h->set('X-Frame-Options', 'DENY');
+        }
         $h->set('Referrer-Policy', 'same-origin');
         $h->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
         $h->set('Cross-Origin-Opener-Policy', 'same-origin');

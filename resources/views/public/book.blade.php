@@ -89,7 +89,7 @@ main.wide{max-width:760px}
   /* area pills mirror the hidden area select */
   const ap=document.getElementById('areapills');
   function paintAreas(){if(!v||!ap)return;ap.replaceChildren();[...v.options].forEach(o=>{const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=o.value?o.textContent:'Anywhere';b.setAttribute('aria-pressed',v.value===o.value?'true':'false');b.onclick=()=>{v.value=o.value;v.dispatchEvent(new Event('change'));};ap.appendChild(b);});}
-  async function quote(){q.textContent='';if(!t.value)return;try{const r=await fetch(@json(route('book.quote',$site->code))+'?date='+encodeURIComponent(d.value)+'&time='+encodeURIComponent(t.value)+'&party='+encodeURIComponent(p.value)+(v&&v.value?'&venue_id='+encodeURIComponent(v.value):''),{headers:{Accept:'application/json'}});const j=await r.json();q.textContent=j.deposit?j.text+' You will have '+j.pay_within_hours+' hours after confirmation to pay.':'';}catch(e){}}
+  async function quote(){q.textContent='';if(!t.value)return;try{const r=await fetch(@json(route('book.quote',$site->code))+'?date='+encodeURIComponent(d.value)+'&time='+encodeURIComponent(t.value)+'&party='+encodeURIComponent(p.value)+(v&&v.value?'&venue_id='+encodeURIComponent(v.value):'')+[...document.querySelectorAll('#tids input')].map(i=>'&table_ids[]='+encodeURIComponent(i.value)).join(''),{headers:{Accept:'application/json'}});const j=await r.json();q.textContent=j.deposit?j.text+' You will have '+j.pay_within_hours+' hours after confirmation to pay.':'';}catch(e){}}
   /* floor plan */
   const fb=document.getElementById('floorBox'),plan=document.getElementById('plan'),tids=document.getElementById('tids'),pk=document.getElementById('picked'),ft=document.getElementById('floortabs');
   let chosen=new Map(),chosenVenue=null,fseq=0,FL=null,tab=null;
@@ -98,7 +98,7 @@ main.wide{max-width:760px}
     sum.innerHTML='';const b=document.createElement('b');b.textContent=t.value?(when+' · '+t.value):'Pick a time';sum.appendChild(b);
     sum.appendChild(document.createTextNode(n+(n===1?' guest':' guests')+(l.length?' · table '+l.join(' + '):'')+(t.value&&chosen.size&&seats<n?' — add another table':'')));
     go.disabled=!ok;}
-  function showPicked(){if(!pk)return;tids.replaceChildren();chosen.forEach((x,id)=>{const i=document.createElement('input');i.type='hidden';i.name='table_ids[]';i.value=id;tids.appendChild(i);});
+  function showPicked(){if(!pk)return;tids.replaceChildren();setTimeout(quote,0);chosen.forEach((x,id)=>{const i=document.createElement('input');i.type='hidden';i.name='table_ids[]';i.value=id;tids.appendChild(i);});
     const need=parseInt(p.value,10);let seats=0,l=[];chosen.forEach(x=>{seats+=x.seats;l.push(x.label)});
     pk.textContent=chosen.size?('Selected '+l.join(' + ')+' · seats '+seats+(seats<need?' — add another table, your party is '+need:' ✓')):'No table chosen yet.';summary();}
   function drawPlan(){if(!fb||!FL)return;plan.replaceChildren();const vn=FL.venues.find(x=>x.id===tab)||FL.venues[0];if(!vn)return;tab=vn.id;
