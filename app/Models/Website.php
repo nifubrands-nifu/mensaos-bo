@@ -14,7 +14,7 @@ class Website extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'design' => 'array', 'marketing' => 'array', 'payments' => 'array', 'user_fields' => 'array', 'rules' => 'array'];
+        return ['is_active' => 'boolean', 'design' => 'array', 'marketing' => 'array', 'payments' => 'array', 'user_fields' => 'array', 'rules' => 'array', 'site_pages' => 'array', 'features' => 'array'];
     }
 
     public function site()

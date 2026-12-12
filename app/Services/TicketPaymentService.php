@@ -42,10 +42,10 @@ class TicketPaymentService
     /**
      * Place an order and start its payment.
      *
-     * @param  array<string, mixed>  $in  qty[type id => count], buyer_name, email, phone, method (mpesa|card), key
+     * @param  array<string, mixed>  $in  qty[type id => count], buyer_name, email, phone, method (mpesa|card), key, redeem_points (a signed-in member only)
      * @return array{order: TicketOrder, next: string, url: ?string}  next: paid (free order) | wait (M-Pesa prompt sent) | redirect (go to url)
      */
-    public function place(Site $site, Event $e, array $in, callable $statusUrl): array
+    public function place(Site $site, Event $e, array $in, callable $statusUrl, ?\App\Models\Customer $member = null): array
     {
         if ($e->site_id !== $site->id || ! $this->open($e)) {
             throw new ApiError('Tickets for this event are not on sale online.', 'BAD_STATE', 409);
@@ -71,7 +71,9 @@ class TicketPaymentService
             BookingService::fail('phone', 'Enter a phone number.');
         }
         $method = (string) ($in['method'] ?? '');
-        $order = DB::transaction(function () use ($e, $qty, $name, $email, $phone, &$method, $key) {
+        // whoever owns the phone number earns the points; spending points needs the member to have signed in
+        $guest = $member ?? $this->guestByPhone($phone);
+        $order = DB::transaction(function () use ($site, $e, $qty, $name, $email, $phone, &$method, $key, $member, $guest, $in) {
             $e = Event::lockForUpdate()->findOrFail($e->id);
             $this->tickets->releaseExpired($e->id);
             $types = TicketType::where('event_id', $e->id)->whereIn('id', array_keys($qty))->lockForUpdate()->get()->keyBy('id');
@@ -94,6 +96,21 @@ class TicketPaymentService
             if ($room !== null && array_sum($qty) > $room) {
                 throw new ApiError($room > 0 ? "Only $room ticket(s) left for the whole event." : 'The event is sold out.', 'SOLD_OUT', 409);
             }
+            $points = 0;
+            $discount = 0;
+            $want = (int) ($in['redeem_points'] ?? 0);
+            if ($want > 0 && $total > 0) {
+                $member !== null || BookingService::fail('redeem_points', 'Sign in to use your points.');
+                $acct = \App\Models\LoyaltyAccount::where('customer_id', $member->id)->where('status', 'active')->first() ?? BookingService::fail('redeem_points', 'You have no active rewards account.');
+                $loy = app(\App\Services\LoyaltyService::class);
+                $rule = $loy->ruleOn(now()->toDateString());
+                $per = (int) ($rule?->redeem_value_cents ?? 0);
+                $max = $per > 0 ? min($loy->balance($acct), intdiv($total, $per)) : 0;
+                ($per > 0 && $want <= $max && $want >= (int) ($rule->min_redeem_points ?? 0)) || BookingService::fail('redeem_points', $max > 0 ? 'You can use up to '.$max.' points on this order.' : 'You cannot use points on this order.');
+                $points = $want;
+                $discount = $points * $per;
+                $total -= $discount;
+            }
             if ($total > 0) {
                 if (! array_key_exists($method, $this->methods())) {
                     BookingService::fail('method', 'Choose how to pay.');
@@ -105,9 +122,12 @@ class TicketPaymentService
                 $method = 'free';
             }
             $o = TicketOrder::create(['number' => 'TKO-PENDING-'.bin2hex(random_bytes(4)), 'event_id' => $e->id, 'site_id' => $e->site_id, 'buyer_name' => $name, 'phone' => $phone ?: null, 'email' => $email,
-                'total_cents' => $total, 'method' => $method === 'card' ? 'card' : $method, 'status' => 'pending', 'channel' => 'online', 'public_token' => bin2hex(random_bytes(20)), 'request_key' => $key,
+                'total_cents' => $total, 'customer_id' => $guest?->id, 'points_redeemed' => $points, 'discount_cents' => $discount, 'method' => $method === 'card' ? 'card' : $method, 'status' => 'pending', 'channel' => 'online', 'public_token' => bin2hex(random_bytes(20)), 'request_key' => $key,
                 'provider' => $total === 0 ? null : ($method === 'card' ? 'pesapal' : 'mpesa'), 'expires_at' => now()->addMinutes(self::HOLD_MINUTES[$method === 'card' ? 'pesapal' : 'mpesa'])]);
             $o->update(['number' => 'TKO-'.str_pad((string) $o->id, 6, '0', STR_PAD_LEFT)]);
+            if ($points > 0) {   // the points are spent now, so they cannot pay for a second order; they come back if this order is not paid
+                app(\App\Services\LoyaltyService::class)->redeem($acct, $points, $o->number, 'tk-'.$o->number, $site);
+            }
             foreach ($qty as $id => $n) {
                 for ($i = 0; $i < $n; $i++) {
                     Ticket::create(['code' => $this->tickets->newCode(), 'ticket_order_id' => $o->id, 'event_id' => $e->id, 'ticket_type_id' => $id, 'holder_name' => $name, 'price_cents' => $types[$id]->price_cents, 'status' => 'hold']);
@@ -141,6 +161,36 @@ class TicketPaymentService
     }
 
     /** The buyer did not get as far as paying: give the tickets back. */
+    /** The points an unpaid order had set aside go back to the member, once. */
+    public function returnPoints(TicketOrder $o, string $reason): void
+    {
+        if ((int) $o->points_redeemed < 1) {
+            return;
+        }
+        try {
+            app(\App\Services\LoyaltyService::class)->reverseRedeemByKey(Site::findOrFail($o->site_id), 'tk-'.$o->number, $reason);
+        } catch (\Throwable $e) {
+            // already given back, or the account is gone
+        }
+    }
+
+    /** The rewards member who owns this phone number, so tickets bought with it earn points; null when nobody does. */
+    private function guestByPhone(string $phone): ?\App\Models\Customer
+    {
+        if (trim($phone) === '') {
+            return null;
+        }
+        try {
+            $c = app(\App\Services\CustomerService::class)->findByPhone($phone);
+
+            return $c && \App\Models\LoyaltyAccount::where('customer_id', $c->id)->where('status', 'active')->exists() ? $c : null;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
     public function fail(TicketOrder $o, string $why): void
     {
         DB::transaction(function () use ($o, $why) {
@@ -150,6 +200,7 @@ class TicketPaymentService
             }
             Ticket::where('ticket_order_id', $o->id)->where('status', 'hold')->update(['status' => 'void']);
             $o->update(['status' => 'failed', 'failure' => mb_substr($why, 0, 200)]);
+            $this->returnPoints($o, 'Tickets not paid');
         });
     }
 

@@ -79,6 +79,35 @@ class CustomerService
         return $d;
     }
 
+    /** The customer who owns this phone number (a phone number is one guest's identity). Follows merges; a guest with a rewards account is preferred. */
+    public function findByPhone(?string $phone): ?Customer
+    {
+        $n = self::normalize('phone', (string) $phone);
+        if (strlen($n) < 9) {
+            return null;
+        }
+        $ids = CustomerContact::whereIn('kind', ['phone', 'whatsapp'])->where('normalized', $n)->where('is_active', true)->pluck('customer_id');
+        $cs = $ids->map(fn ($id) => $this->resolve((int) $id))->filter(fn ($c) => $c && $c->status === 'active')->unique('id');
+        if ($cs->isEmpty()) {
+            return null;
+        }
+
+        return $cs->first(fn ($c) => \App\Models\LoyaltyAccount::where('customer_id', $c->id)->exists()) ?: $cs->sortBy('id')->first();
+    }
+
+    /** The ways a stored phone number may be written, for finding rows that kept what the guest typed. @return list<string> */
+    public static function phoneVariants(string $normalized): array
+    {
+        $out = [$normalized, '+'.$normalized];
+        $dial = (string) config('backoffice.customers.default_dial', '254');
+        if (str_starts_with($normalized, $dial)) {
+            $nat = substr($normalized, strlen($dial));
+            array_push($out, '0'.$nat, $nat, '+'.$dial.' '.$nat);
+        }
+
+        return array_values(array_unique($out));
+    }
+
     private function checkContact(string $kind, string $value): void
     {
         if (! in_array($kind, ['phone', 'email', 'whatsapp'], true)) {

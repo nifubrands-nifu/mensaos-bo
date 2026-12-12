@@ -7,6 +7,8 @@
 | A user with `all_sites` sees every site; otherwise only the sites assigned to them (sales, sites, packages' acknowledgements).
 */
 return [
+    'app_devices_required' => (bool) env('APP_DEVICES_REQUIRED', true),   // the phone apps only work on devices a manager has set up first
+    'app_device_code_hours' => 48,
     'permissions' => [
         'sites.view' => 'See sites and their sync status',
         'sites.manage' => 'Create and edit sites, rotate site tokens',
@@ -100,6 +102,7 @@ return [
         'F_COW' => 'Authorise transfer of order to another waiter',
         'F_CMP' => 'Change the number of the table with printed items',
         'F_AOT' => 'Create and edit orders of other waiters',
+        'TEAM_VIEW_ALL' => 'See the orders of other waiter teams on All Tables, By Waiter and Tabs',
         'F_OMO' => 'Authorise moving selected items into a new/different order',
         'F_CGC' => 'Change the number of guests',
         'F_DP' => 'Delete printed items from order before printing guest bill',
@@ -118,6 +121,8 @@ return [
         'AUDIT_VIEW' => 'Read the audit log',
         'CASH_MOVEMENT' => 'Deposit or withdraw cash',
         'CASH_NO_SALE' => 'Open the cash drawer without a sale',
+        'TILL_SUMMARY_VIEW' => 'See My till figures: cash sales, payments by method and what should be in the drawer',
+        'X_REPORT_PRINT' => 'Print an X report',
         'CASH_CLOSE_TILL' => 'Close a till shift',
         'CASH_CHANGE_CASHIER' => 'Hand the till to another cashier',
         'REFUND' => 'Return or refund a closed sale',
@@ -150,7 +155,8 @@ return [
         'NOTICE_MANAGE' => 'Post and remove announcements shown on the sign-in screen',
         'ATTENDANCE_VIEW' => 'Attendance control: view who is clocked in and the day attendance',
         'ATTENDANCE_EDIT' => 'Attendance control: accept hours, edit or delete an attendance',
-        'ATTENDANCE_FORCE' => 'Attendance control: force a clock-out and add an attendance by hand',
+        'ATTENDANCE_FORCE' => 'Attendance control: add an attendance by hand',
+        'ATTENDANCE_FORCE_OUT' => 'Attendance control: force a clock-out of anyone who is clocked in',
         'ATTENDANCE_REPORT' => 'Attendance control: run and print the attendance report',
         'SHELF_COOK' => 'Storage control: register a cooked batch of a shelf-life dish and edit it within the edit window',
         'SHELF_WRITEOFF' => 'Storage control: write off expired or spoiled dishes and edit a write-off within the edit window',

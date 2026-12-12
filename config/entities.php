@@ -81,6 +81,22 @@ return [
             'allow_employee' => ['label' => 'Another employee may bear the cost', 'type' => 'bool'],
         ],
     ],
+    'till_setting' => [
+        'label' => 'Till setup', 'singular' => 'till setup', 'scope' => true,
+        'help' => 'Switch on "Use several tills" for places like fast food counters and drive-throughs, where several cashiers take payments at once. The shift then becomes the business period, opened and closed only from the main till, and every till has its own open and close with a cash count. Each till can take deposits and withdrawals of its own. Add the extra tills under Cash registers. Off (the default): one till, and opening or closing it opens or closes the shift.',
+        'fields' => [
+            'multiple_tills' => ['label' => 'Use several tills (shift opened and closed from the main till; each till opens and closes on its own)', 'type' => 'bool'],
+        ],
+    ],
+    'cash_register' => [
+        'label' => 'Cash registers', 'singular' => 'cash register', 'scope' => true,
+        'help' => 'The extra tills (Counter 2, Drive-through lane 1...) used when "Use several tills" is switched on in Till setup. The main till always exists. Each extra till is opened by its cashier after the main till has opened the shift; when it closes it counts its cash, prints a short report and hands the cash to the main till. Name its own receipt printer if it has one.',
+        'fields' => [
+            'printer' => ['label' => 'Name of this register\'s receipt printer, exactly as in the POS device list (blank = the shared receipt printer)', 'type' => 'text'],
+            'bill_printer' => ['label' => 'Name of this register\'s bill printer, as in the POS device list (blank = the shared bill printer, else the receipt printer)', 'type' => 'text'],
+            'reports_printer' => ['label' => 'Name of this register\'s reports printer for its Z reports, as in the POS device list (blank = the shared reports printer, else this register\'s receipt printer)', 'type' => 'text'],
+        ],
+    ],
     'shelf_item' => [
         'label' => 'Shelf-life dishes', 'singular' => 'shelf-life dish', 'scope' => true,
         'help' => 'Dishes cooked in batches whose freshness is tracked. The code is the item SKU. The KDS storage control screen shows one button per dish with a countdown to the end of its storage life; the POS shows cashiers how many unexpired portions are left when that is switched on in Storage control rules.',
@@ -306,6 +322,18 @@ return [
             'weekdays' => ['label' => 'Show only on these days (none = every day)', 'type' => 'multiselect', 'options' => ['MON' => 'Monday', 'TUE' => 'Tuesday', 'WED' => 'Wednesday', 'THU' => 'Thursday', 'FRI' => 'Friday', 'SAT' => 'Saturday', 'SUN' => 'Sunday']],
         ],
     ],
+    'upsell' => [
+        'label' => 'Upsell rules', 'singular' => 'upsell rule', 'scope' => true, 'group' => 'catalog', 'code_prefix' => 'UPS',
+        'help' => 'Suggestions the order screen shows the waiter. When one of the trigger items (or any item of a trigger category) is added to an order, the POS shows your message and the items to suggest, such as fries with a burger. Each rule is offered once per order, and the waiter adds a suggestion with one tap or closes it. Choose sites to limit a rule to some outlets.',
+        'fields' => [
+            'message' => ['label' => 'What to say to the guest (shown to the waiter)', 'type' => 'text', 'max' => 200, 'placeholder' => 'Would you like fries with that?'],
+            'trigger_items' => ['label' => 'When one of these items is added', 'type' => 'multiselect', 'options_from' => 'item'],
+            'trigger_categories' => ['label' => 'or when an item of these categories is added', 'type' => 'multiselect', 'options_from' => 'category'],
+            'suggest_items' => ['label' => 'Suggest these items', 'type' => 'multiselect', 'options_from' => 'item'],
+            'weekdays' => ['label' => 'Only on these days (none = every day)', 'type' => 'multiselect', 'options' => ['MON' => 'Monday', 'TUE' => 'Tuesday', 'WED' => 'Wednesday', 'THU' => 'Thursday', 'FRI' => 'Friday', 'SAT' => 'Saturday', 'SUN' => 'Sunday']],
+            'position' => ['label' => 'Order among rules (lowest first)', 'type' => 'int', 'min' => 0, 'max' => 99],
+        ],
+    ],
     'quick_payment' => [
         'label' => 'Quick payment buttons', 'singular' => 'quick payment button', 'scope' => true, 'group' => 'catalog', 'code_prefix' => 'QP',
         'help' => 'Buttons under the quick menu on the POS order screen that open Payment on one tap: a payment method such as Cash, M-Pesa or Bank card, or a popular note such as 1000 (the cash handed over is filled in). Up to 6 buttons are shown. Colours are optional.',
@@ -375,6 +403,7 @@ return [
             'shape' => ['label' => 'Table shape on the floor plan', 'type' => 'select', 'options' => ['square' => 'Square', 'circle' => 'Round'], 'required' => true],
             'flag_minutes' => ['label' => 'Flag a table after this many minutes (blank = POS default)', 'type' => 'int', 'min' => 1, 'max' => 600],
             'urgent_minutes' => ['label' => 'Mark urgent after this many minutes (blank = POS default)', 'type' => 'int', 'min' => 1, 'max' => 900],
+            'bill_printer' => ['label' => 'Bill printer for this section (bills for its tables print here; blank = the till\'s bill printer)', 'type' => 'select', 'options_from' => 'device', 'blank' => 'The till\'s bill printer'],
         ],
     ],
     'item_availability' => [

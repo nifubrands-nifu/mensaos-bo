@@ -115,4 +115,18 @@ class MenuLookTest extends TestCase
         $this->actingAs($this->user('owner'))->get(route('menu-images.show', $sha))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
         $this->actingAs($this->user('owner'))->get(route('menu-images.show', str_repeat('0', 40)))->assertStatus(404);
     }
+
+    public function test_an_upsell_rule_needs_a_trigger_a_suggestion_and_a_message_that_fits(): void
+    {
+        $u = $this->user('owner');
+        $this->entry($u, 'item', ['code' => 'ITM-1', 'name' => 'Burger']);
+        $this->entry($u, 'item', ['code' => 'ITM-2', 'name' => 'Fries']);
+        $this->save('upsell', ['code' => 'UPS-1', 'name' => 'Fries with burger', 'suggest_items' => ['ITM-2']])->assertSessionHasErrors('trigger_items');
+        $this->save('upsell', ['code' => 'UPS-1', 'name' => 'Fries with burger', 'trigger_items' => ['ITM-1']])->assertSessionHasErrors('suggest_items');
+        $this->save('upsell', ['code' => 'UPS-1', 'name' => 'Fries with burger', 'trigger_items' => ['ITM-1'], 'suggest_items' => ['ITM-1']])->assertSessionHasErrors('suggest_items');
+        $this->save('upsell', ['code' => 'UPS-1', 'name' => 'Fries with burger', 'message' => 'Would you like fries with that?', 'trigger_items' => ['ITM-1'], 'suggest_items' => ['ITM-2'], 'weekdays' => ['FRI', 'SAT']])->assertRedirect();
+        $e = ConfigEntry::where('entity', 'upsell')->firstOrFail();
+        $this->assertSame(['ITM-2'], $e->data['suggest_items']);
+        $this->save('upsell', ['code' => 'UPS-2', 'name' => 'FRIES WITH BURGER', 'trigger_categories' => ['CAT-1'], 'suggest_items' => ['ITM-2']])->assertSessionHasErrors('name');
+    }
 }

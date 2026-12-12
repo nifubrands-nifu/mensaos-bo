@@ -1,0 +1,2 @@
+<form method="get"><select name="site" onchange="this.form.submit()" aria-label="Site"><option value="">All sites</option>@foreach($sites as $s)<option value="{{ $s->id }}" @selected($siteId === $s->id)>{{ $s->name }}</option>@endforeach</select>
+@isset($period)<select name="period" onchange="this.form.submit()" aria-label="Period">@foreach(['week' => 'This week', 'month' => 'This month', 'quarter' => 'Last 90 days'] as $k => $v)<option value="{{ $k }}" @selected($period === $k)>{{ $v }}</option>@endforeach</select>@endisset</form>

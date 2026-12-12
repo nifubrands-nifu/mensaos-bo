@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class ReportEngine
 {
+    use VoidAndAccountReports;
+
     /** @return array<string, array{0: string, 1: string, 2: string, 3: list<array<string, mixed>>}> key => group, title, blurb, options */
     public static function catalog(): array
     {
@@ -36,11 +38,16 @@ final class ReportEngine
             'written_off' => ['items', 'Written-off items', 'Food and drink removed with a write-off, or given away without revenue, by reason and who bears the cost.', []],
             'consumption' => ['items', 'Item consumption', 'Sales and write-offs together: everything that left the kitchen and bar.', [$by]],
             'discounts' => ['control', 'Discounts and surcharges', 'Orders with a discount or a surcharge, by waiter and by day.', []],
+            'z_reports' => ['control', 'Z reports', 'Every Z report: each till\'s own report when it closed, and the whole shift report when the main till closed the shift. Cash expected, counted and the difference.', []],
+            'void_register' => ['control', 'Void register', 'Every void: what was voided, who voided and who posted it, the times, the reason, and whether stock was written off and what it cost.', []],
             'sensitive' => ['control', 'Voids and refunds', 'Voided orders and refunds issued, who sold them and why.', []],
             'shift_totals' => ['cash', 'Shifts and cash variance', 'Every closed till shift with expected, counted and the difference.', []],
             'cash_movements' => ['cash', 'Cash movements', 'Cash put in and taken out of the drawer, with the reasons.', []],
             'staff_accounts' => ['people', 'House and staff accounts', 'Bills charged to house or staff accounts and the repayments.', []],
             'account_registry' => ['cash', 'Account registry', 'Every posted receipt, one line each.', []],
+            'staff_to_pay' => ['people', 'Staff to pay', 'What each employee owes: opening balance, charged, repaid and closing, with every entry and the costs put on them by write-offs.', []],
+            'complimentary_detail' => ['people', 'Complimentary accounts', 'Complimentary accounts with opening, charged, repaid and closing, and the items given away.', []],
+            'house_accounts_detail' => ['people', 'House accounts', 'House and other accounts with opening, charged, repaid and closing, every entry with its running balance.', []],
             'staff_meals' => ['people', 'Staff meals', 'Free employee meals: write-offs where the cost was put on an employee.', []],
             'chef_production' => ['people', 'Chef production', 'What each chef prepared, how fast, and when.', []],
             'cash_roll' => ['cash', 'Fiscal receipts', 'The fiscal (tax authority) receipts sent for these sales and the ones still waiting or failed.', []],
@@ -78,7 +85,7 @@ final class ReportEngine
     {
         $r = [$f->from.' 00:00:00', $f->to.' 23:59:59'];
 
-        return ! $this->sales($f)->exists() && ! DB::table('tips')->whereIn('site_id', $f->siteIds)->whereBetween('occurred_at', $r)->exists() && ! DB::table('pos_write_offs')->whereIn('site_id', $f->siteIds)->whereBetween('business_date', [$f->from, $f->to])->exists()
+        return ! $this->sales($f)->exists() && ! DB::table('pos_voids')->whereIn('site_id', $f->siteIds)->whereBetween('business_date', [$f->from, $f->to])->exists() && ! DB::table('house_entries')->whereIn('site_id', $f->siteIds)->whereBetween('occurred_at', [$f->from.' 00:00:00', $f->to.' 23:59:59'])->exists() && ! DB::table('tips')->whereIn('site_id', $f->siteIds)->whereBetween('occurred_at', $r)->exists() && ! DB::table('pos_write_offs')->whereIn('site_id', $f->siteIds)->whereBetween('business_date', [$f->from, $f->to])->exists()
             && ! DB::table('chef_productions')->whereIn('site_id', $f->siteIds)->whereBetween('business_date', [$f->from, $f->to])->exists() && ! DB::table('fiscal_receipts')->whereIn('site_id', $f->siteIds)->whereBetween('business_date', [$f->from, $f->to])->exists() && ! DB::table('shifts')->whereIn('site_id', $f->siteIds)->whereBetween('opened_at', [$f->from.' 00:00:00', $f->to.' 23:59:59'])->exists()
             && ! DB::table('attendance_records')->whereIn('site_id', $f->siteIds)->whereBetween('clock_in_at', [$f->from.' 00:00:00', $f->to.' 23:59:59'])->exists();
     }

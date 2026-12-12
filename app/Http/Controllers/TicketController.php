@@ -132,6 +132,22 @@ class TicketController extends Controller
         });
     }
 
+    public function listing(Request $r, Event $event)
+    {
+        return $this->guard(function () use ($r, $event) {
+            $r->validate(['public_summary' => ['nullable', 'string', 'max:300'], 'cover' => ['nullable', 'file', 'max:8192']]);
+            $this->svc->setListing($r->user(), $event, $r->boolean('is_public'), $r->input('public_summary'));
+            if ($r->hasFile('cover')) {
+                $this->svc->setCover($r->user(), $event, (string) @file_get_contents($r->file('cover')->getRealPath()));
+            }
+            if ($r->boolean('remove_cover')) {
+                $this->svc->removeCover($r->user(), $event);
+            }
+
+            return back()->with('ok', $r->boolean('is_public') ? 'The event is on the public events page.' : 'The event is not on the public events page.');
+        });
+    }
+
     /** One click for a site that has no account yet: makes a cash account for this event's site so ticket money has somewhere to go. */
     public function makeAccount(Request $r, Event $event)
     {

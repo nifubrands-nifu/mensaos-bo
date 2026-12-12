@@ -12,6 +12,16 @@
 <div style="flex:1"><label>Send the alert to</label><input type="email" name="sms_low_balance_email" value="{{ $s['sms_to'] }}" maxlength="160"></div></div>
 <p><label><input type="checkbox" name="mfa_required" value="1" @checked($s['mfa'])> Owners and anyone who manages settings or users must use two-step sign-in (a code from an authenticator app)</label></p>
 <button class="btn primary">Save</button></form>
+<h2>Customer Experience app</h2>
+<form method="post" action="{{ route('loyalty.options.experience') }}" class="card" style="max-width:760px">@csrf
+<p class="sub" style="margin-top:0">@if(!config('backoffice.member.enabled'))<b>The app is switched off.</b> Set <code>BO_MEMBER_APP=true</code> in the Back Office settings file to turn it on. @endif Choose the sections members see. A section also needs its page to be set up (booking switched on, an ordering website, a feedback form).</p>
+@foreach(\App\Services\CustomerExperience::FEATURES as $k => $label)<p style="margin:4px 0"><label><input type="checkbox" name="f_{{ $k }}" value="1" @checked(\App\Services\CustomerExperience::enabledFeatures()[$k])> {{ $label }}</label></p>@endforeach
+<label style="margin-top:10px">Topics members can choose to hear about (one per line or comma separated)</label>
+<textarea name="topics" rows="3" maxlength="600">{{ implode("\n", \App\Services\CustomerExperience::topics()) }}</textarea>
+<label>Privacy notice shown in the app</label>
+<textarea name="privacy_notice" rows="6" maxlength="6000">{{ \App\Services\CustomerExperience::privacyNotice() }}</textarea>
+<p class="muted">Changing the wording asks every member to accept the new version (now version {{ \App\Services\CustomerExperience::privacyVersion() }}). Have it checked against your data protection duties.</p>
+<button class="btn primary">Save</button></form>
 <h2>Birthday lists</h2>
 <p class="sub">Every few days the store manager is emailed the guests served at that store whose birthday falls in the coming days.</p>
 @foreach($sites as $site)@php($b = $bd[$site->id] ?? null)

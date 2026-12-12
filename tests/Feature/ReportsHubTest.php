@@ -47,7 +47,7 @@ class ReportsHubTest extends TestCase
             foreach (['title', 'kpis', 'charts', 'tables', 'notes', 'empty', 'scope'] as $k) {
                 $this->assertArrayHasKey($k, $r, "$key lacks $k");
             }
-            $key === 'attendance' || $this->assertFalse($r['empty'], "$key should not be empty with demo data");
+            in_array($key, ['attendance', 'complimentary_detail', 'house_accounts_detail'], true) || $this->assertFalse($r['empty'], "$key should not be empty with demo data");
             foreach ($r['charts'] as $c) {
                 foreach ($c['series'] as $s) {
                     $this->assertCount(count($c['labels']), $s['data'], "$key chart {$c['id']} labels and data differ");

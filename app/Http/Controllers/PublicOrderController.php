@@ -27,7 +27,7 @@ class PublicOrderController extends Controller
         $tables = $w->mode === 'dine_in' ? collect($this->orders->tables($w->site))->flatMap(fn ($s) => $s['tables'])->all() : [];
         $table = $table !== '' ? (collect($tables)->first(fn ($t) => mb_strtolower($t) === mb_strtolower($table)) ?? '') : '';
 
-        return view('public.site', ['w' => $w, 'menu' => $this->menus->menu($w), 'table' => $table, 'tables' => $tables, 'rules' => OnlineOrderService::rules($w), 'zones' => $this->orders->zones($w->site),
+        return view('public.site', ['embed' => $r->boolean('embed'), 'w' => $w, 'menu' => $this->menus->menu($w), 'table' => $table, 'tables' => $tables, 'rules' => OnlineOrderService::rules($w), 'zones' => $this->orders->zones($w->site),
             'mpesa' => app(\App\Services\MpesaService::class)->stkReady(), 'card' => app(\App\Services\PesapalService::class)->ready(), 'key' => bin2hex(random_bytes(12)),
             'open' => OnlineOrderService::status($w), 'siteLat' => $w->site->latitude, 'siteLng' => $w->site->longitude]);
     }

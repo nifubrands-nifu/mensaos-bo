@@ -38,6 +38,36 @@ class StorageRequisitionService
         });
     }
 
+    /**
+     * A requisition made directly on a till's kitchen screen: the kitchen (a revenue storage) asks a cost storage for stock, with no Back Office user.
+     * The person is named in the note; the Back Office approves and issues it as any other. A repeat of the same key returns the first.
+     *
+     * @param list<array{stock_item_id: mixed, qty: mixed}> $lines
+     */
+    public function requestFromTill(int $siteId, mixed $fromId, mixed $toId, array $lines, string $by, string $key): StorageRequisition
+    {
+        $dup = StorageRequisition::where('site_id', $siteId)->where('note', 'like', '%['.mb_substr($key, 0, 40).']')->first();
+        if ($dup) {
+            return $dup;
+        }
+        $from = $this->storageOf($siteId, $fromId, 'from_storage_id');
+        $to = $this->storageOf($siteId, $toId, 'to_storage_id');
+        $to->purpose === 'revenue' || $this->fail('to_storage_id', 'A requisition asks for stock for a revenue storage. Cost storages are filled by transfer.');
+        $from->purpose === 'cost' || $this->fail('from_storage_id', 'Stock is asked from a cost storage.');
+        $rows = $this->itemRows($lines);
+
+        return DB::transaction(function () use ($siteId, $from, $to, $rows, $by, $key) {
+            $r = StorageRequisition::create(['site_id' => $siteId, 'from_storage_id' => $from->id, 'to_storage_id' => $to->id, 'status' => 'requested', 'note' => mb_substr('Kitchen screen, '.mb_substr(trim($by), 0, 60).' ['.mb_substr($key, 0, 40).']', 0, 255)]);
+            $r->update(['number' => 'SRQ-'.str_pad((string) $r->id, 5, '0', STR_PAD_LEFT)]);
+            foreach ($rows as $x) {
+                $r->lines()->create(['stock_item_id' => $x['item']->id, 'qty_requested' => $x['qty']]);
+            }
+            Audit::record('storage_requisition.request', 'storage_requisition', $r->id, null, ['number' => $r->number, 'from' => $from->code, 'to' => $to->code, 'lines' => count($rows), 'by' => $by, 'source' => 'kitchen screen'], null, $siteId);
+
+            return $r;
+        });
+    }
+
     /** @param array<int|string, mixed> $approved line id => quantity approved (blank = as asked) */
     public function approve(User $by, StorageRequisition $r, array $approved = [], ?string $reason = null): StorageRequisition
     {

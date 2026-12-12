@@ -59,13 +59,13 @@ class LicenseGate
      * What the tills are told with every heartbeat so their sign-in screen can show it. Dates, not a count of days, so a till that is offline
      * still counts down correctly; it never carries the signed licence itself. Tills only warn: trading is never stopped.
      *
-     * @return array{state: string, plan: ?string, expires_at: ?string, grace_days: ?int, message: ?string, modules: ?list<string>, terminals: ?int}
+     * @return array{state: string, plan: ?string, expires_at: ?string, grace_days: ?int, message: ?string, modules: ?list<string>, terminals: ?int, tills: ?int, waiter_terminals: ?int}
      */
     public static function forTills(): array
     {
         $s = self::status();
 
-        return ['state' => $s['state'], 'plan' => $s['plan'], 'expires_at' => $s['expires_at'], 'grace_days' => $s['grace_days'], 'message' => $s['message'], 'modules' => self::modules(), 'terminals' => $s['limits']['terminals'] ?? null];
+        return ['state' => $s['state'], 'plan' => $s['plan'], 'expires_at' => $s['expires_at'], 'grace_days' => $s['grace_days'], 'message' => $s['message'], 'modules' => self::modules(), 'terminals' => $s['limits']['terminals'] ?? null, 'tills' => $s['limits']['tills'] ?? ($s['limits']['terminals'] ?? null), 'waiter_terminals' => $s['limits']['waiter_terminals'] ?? null];
     }
 
     /**

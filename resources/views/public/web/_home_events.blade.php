@@ -1,0 +1,1 @@
+@if(count($events))<section class="sec"><div class="w"><div class="row"><h2 class="ttl">Upcoming events</h2><a href="{{ $links['events'] }}">All events</a></div>@include('public.web._events', ['events' => $events, 'cover' => fn ($e) => route('ev.cover', [$site->code, $e['id'], $e['cover']])])</div></section>@endif

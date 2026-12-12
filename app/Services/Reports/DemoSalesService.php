@@ -115,6 +115,7 @@ final class DemoSalesService
                         'closed_at' => $closedAt->copy()->utc()->toIso8601String(), 'currency' => $site->currency, 'subtotal_cents' => $sub, 'discount_cents' => $disc, 'fee_cents' => $fee, 'tax_cents' => $tax, 'total_cents' => $total, 'lines' => $lines];
                     if ($voided) {
                         $ev('order.closed', $closedAt, $payload);
+                        $ev('void.recorded', $closedAt->copy()->addMinute(), ['ref' => 'order:'.$oid, 'scope' => 'order', 'order_id' => $oid, 'item' => 'Whole order', 'qty' => 1, 'value_cents' => mt_rand(800, 6000), 'reason' => 'Customer left', 'voided_by' => $waiter, 'posted_by' => $waiter, 'posted_at' => $closedAt->copy()->utc()->toIso8601String(), 'voided_at' => $closedAt->copy()->addMinute()->utc()->toIso8601String(), 'stock_effect' => 'Nothing written off', 'writes_off' => false]);
                         $ev('order.voided', $closedAt->copy()->addMinute(), ['order_id' => $oid, 'voided_at' => $closedAt->copy()->addMinute()->utc()->toIso8601String(), 'reason' => ['Customer left', 'Wrong order', 'Kitchen error'][mt_rand(0, 2)], 'waiter' => $waiter]);
                         $n['voids']++;
 
@@ -224,6 +225,7 @@ final class DemoSalesService
         $c += DB::table('attendance_records')->where('source_ref', 'like', 'demo-%')->delete();
         $r = [self::BASE, self::BASE + 100_000_000];
         $c += DB::table('tips')->whereBetween('pos_tip_id', $r)->delete();
+        $c += DB::table('pos_voids')->whereBetween('pos_order_id', $r)->delete();
         $c += DB::table('pos_write_offs')->whereBetween('pos_order_id', $r)->delete();
         $c += DB::table('chef_productions')->whereBetween('pos_line_id', [self::BASE, (self::BASE + 100_000_000) * 10])->delete();
         $c += DB::table('fiscal_receipts')->whereBetween('pos_receipt_id', $r)->delete();

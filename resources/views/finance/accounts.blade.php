@@ -3,6 +3,10 @@
 @section('content')
 @php($m = fn($c) => number_format($c/100, 2))
 <h1>Accounts &amp; balances</h1>
+@php($lastPost = \App\Models\Setting::get('gl_last_auto_post'))
+@php($notPlaced = app(\App\Services\CashHandlingService::class)->outstanding(auth()->user(), 20))
+<p class="sub" style="margin-top:-6px">Books: @if($lastPost)posted automatically, last at {{ \Illuminate\Support\Carbon::parse($lastPost)->diffForHumans() }}@else not yet posted automatically (the scheduler must be running, or use Accounting &gt; Post to books)@endif.</p>
+@if(count($notPlaced))<div class="flash bad"><b>{{ count($notPlaced) }} accepted shift(s) have cash not yet put in a safe or banked</b>: @foreach($notPlaced as $n)<a href="{{ route('till.shift', $n['shift']->id) }}">#{{ $n['shift']->pos_shift_id }} {{ $n['shift']->cashier }} ({{ number_format($n['left'] / 100, 2) }})</a>@if(! $loop->last), @endif @endforeach</div>@endif
 @php($pos = $rows->filter(fn ($x) => $x['balance'] > 0)->sortByDesc('balance')->take(10))
 @if($pos->isNotEmpty())<div class="chart-row">@include('partials.chart', ['title' => 'Balances by account', 'type' => 'hbar', 'labels' => $pos->map(fn ($x) => $x['a']->name)->values()->all(), 'values' => $pos->map(fn ($x) => $x['balance'] / 100)->values()->all(), 'fmt' => 'money'])</div>@endif
 <p class="sub">Cash, bank and petty-cash accounts. A balance is the sum of its entries; mistakes are reversed, never edited. An account never goes below zero.</p>

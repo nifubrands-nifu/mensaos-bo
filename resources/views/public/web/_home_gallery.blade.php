@@ -1,0 +1,1 @@
+@if($f['gallery'] && count($pics['gallery'] ?? []))<section class="sec alt"><div class="w"><h2 class="ttl">Gallery</h2><div class="gal">@foreach($pics['gallery'] as $g)<img src="{{ $imgUrl($g) }}" alt="{{ $g->caption ?: 'Photo of '.$name }}" loading="lazy" width="{{ $g->width }}" height="{{ $g->height }}">@endforeach</div></div></section>@endif

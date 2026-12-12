@@ -6,6 +6,7 @@ use App\Models\Setting;
 use App\Models\Site;
 use App\Services\Audit;
 use App\Services\BirthdayReminders;
+use App\Services\CustomerExperience;
 use App\Support\ApiError;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -34,6 +35,22 @@ class GuestOptionsController extends Controller
         Audit::record('settings.guest_options', 'setting', null, null, ['scope' => $in['customer_sync_scope'], 'mfa_required' => $r->boolean('mfa_required')]);
 
         return back()->with('ok', 'Saved.');
+    }
+
+    /** The Customer Experience app: which sections it shows, the topics a member can pick, and the privacy notice they accept. */
+    public function experience(Request $r)
+    {
+        $in = $r->validate(['topics' => ['nullable', 'string', 'max:600'], 'privacy_notice' => ['nullable', 'string', 'max:6000']]);
+        Setting::put('member_experience_features', json_encode(collect(array_keys(CustomerExperience::FEATURES))->mapWithKeys(fn ($k) => [$k => $r->boolean('f_'.$k)])->all()));
+        Setting::put('member_interest_topics', trim((string) ($in['topics'] ?? '')) ?: null);
+        $new = trim((string) ($in['privacy_notice'] ?? ''));
+        if ($new !== trim((string) Setting::get('member_privacy_notice'))) {
+            Setting::put('member_privacy_notice', $new ?: null);
+            Setting::put('member_privacy_version', (string) (((int) Setting::get('member_privacy_version') ?: 1) + 1));   // members are asked to accept the new wording
+        }
+        Audit::record('settings.member_experience', 'setting', null, null, ['topics' => CustomerExperience::topics()]);
+
+        return back()->with('ok', 'Customer Experience settings saved.');
     }
 
     public function birthday(Request $r, Site $site, BirthdayReminders $svc)

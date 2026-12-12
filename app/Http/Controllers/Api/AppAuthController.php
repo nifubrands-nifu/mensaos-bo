@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\User;
 use App\Services\Audit;
+use App\Services\AppDevices;
 use App\Services\LoginGuard;
 use App\Services\UserTokens;
 use App\Support\ApiError;
@@ -17,13 +18,22 @@ use Illuminate\Support\Facades\Hash;
 class AppAuthController extends Controller
 {
     /** What a person needs to be allowed into each app at all. */
-    public const NEEDS = ['stock' => 'stock.adjust', 'owner' => 'sales.view'];
+    public const NEEDS = ['stock' => 'stock.adjust', 'owner' => 'sales.view', 'control' => 'sales.view'];
 
     public function login(Request $r): JsonResponse
     {
         $in = $r->validate(['email' => ['required', 'email', 'max:190'], 'password' => ['required', 'string', 'max:200'], 'app' => ['required', 'in:'.implode(',', UserTokens::APPS)], 'device_name' => ['nullable', 'string', 'max:60']]);
         if (($wait = LoginGuard::secondsLeft($in['email'], $r->ip())) > 0) {
             throw new ApiError('Too many wrong attempts. Try again in '.max(1, (int) ceil($wait / 60)).' minute(s).', 'LOCKED', 429);
+        }
+        // The device must have been set up for this app first (a manager adds it in the Back Office and gives its code).
+        $device = null;
+        if (AppDevices::required()) {
+            $device = AppDevices::find($r->header('X-App-Device'), $in['app']);
+            if (! $device) {
+                throw new ApiError('This device is not set up for this app. Ask for a setup code from the Back Office (Phone apps).', 'DEVICE_NOT_REGISTERED', 403);
+            }
+            AppDevices::touch($device, $r->ip());
         }
         $user = User::where('email', $in['email'])->where('is_active', true)->first();
         if (! $user || ! Hash::check($in['password'], $user->password)) {
@@ -40,11 +50,21 @@ class AppAuthController extends Controller
             throw new ApiError('Your role cannot use this app.', 'FORBIDDEN', 403);
         }
         LoginGuard::clear($in['email'], $r->ip());
-        $t = UserTokens::issue($user, $in['app'], $in['device_name'] ?? null, $r->ip());
+        $t = UserTokens::issue($user, $in['app'], $device?->name ?? ($in['device_name'] ?? null), $r->ip(), $device?->id);
         \Illuminate\Support\Facades\Auth::setUser($user);
         Audit::record('auth.login', 'user', $user->id, null, ['via' => 'app', 'app' => $in['app']]);
 
         return response()->json(['ok' => true] + $t + ['user' => ['id' => $user->id, 'name' => $user->name, 'role' => $user->role], 'permissions' => $user->permissions()]);
+    }
+
+    /** A phone registers itself with the code a manager gave it. No sign-in yet: the code is the proof. */
+    public function registerDevice(Request $r): JsonResponse
+    {
+        $in = $r->validate(['app' => ['required', 'in:'.implode(',', UserTokens::APPS)], 'code' => ['required', 'string', 'max:20'], 'name' => ['nullable', 'string', 'max:80']]);
+        $out = AppDevices::register($in['app'], $in['code'], $in['name'] ?? null, $r->ip());
+        Audit::record('app_device.registered', 'app_device', $out['device']->id, null, ['app' => $in['app']]);
+
+        return response()->json(['ok' => true, 'device_token' => $out['token'], 'name' => $out['device']->name]);
     }
 
     public function logout(Request $r): JsonResponse

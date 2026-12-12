@@ -80,6 +80,26 @@
 @endif
 </div></div>
 
+@if($accepted ?? false)
+@php($ch = app(\App\Services\CashHandlingService::class))
+@php($pos = $ch->position(\App\Models\Shift::find($shift->id)))
+@php($targets = $ch->targets($u ?? auth()->user(), $shift->site_id))
+@php($placed = \App\Models\ShiftCashPlacement::with('account')->where('shift_id', $shift->id)->orderBy('id')->get())
+<div class="card"><h3 style="margin-top:0">Where the cash went</h3>
+<p>Cash taken at this shift: <b>{{ number_format($pos['collected'] / 100, 2) }}</b> · placed: <b>{{ number_format($pos['placed'] / 100, 2) }}</b> · still to place: <b>{{ number_format($pos['left'] / 100, 2) }}</b></p>
+@if($placed->count())<table class="nodt"><tr><th>When</th><th>Where</th><th class="n">Amount</th><th>Reference</th><th></th></tr>@foreach($placed as $p)<tr @if($p->reversed_at) style="opacity:.5" @endif><td>{{ $p->created_at->format('Y-m-d H:i') }}</td><td>{{ $p->account?->name }} <span class="muted">({{ $p->kind === 'bank' ? 'banked' : 'safe' }})</span></td><td class="n">{{ number_format($p->amount_cents / 100, 2) }}</td><td>{{ $p->reference }}@php($docs = \App\Models\AccountEntryDocument::where('account_entry_id', $p->account_entry_id)->get())@foreach($docs as $d) · <a href="{{ route('finance.doc', $d) }}">slip</a>@endforeach</td>
+<td>@if($p->reversed_at) undone @elseif(auth()->user()->allows('finance.approve'))<form method="post" action="{{ route('till.place.undo', [$shift->id, $p->id]) }}" class="inline">@csrf<input name="reason" placeholder="Reason" required style="width:130px;display:inline-block"> <button class="btn" onclick="return confirm('Undo this placement?')">Undo</button></form>@endif</td></tr>@endforeach</table>@endif
+@if($pos['left'] > 0 && $canVerify)
+@if($targets->isEmpty())<p class="muted">Create a safe or a bank account in Finance first, then place the cash here.</p>
+@else<form method="post" action="{{ route('till.place', $shift->id) }}" enctype="multipart/form-data" style="margin-top:10px">@csrf
+<div class="row" style="gap:10px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><label>Put it in</label><select name="account">@foreach($targets as $t)<option value="{{ $t->id }}">{{ $t->name }} ({{ $t->kind === 'bank' ? 'bank: bank it' : 'safe' }})</option>@endforeach</select></div>
+<div style="width:150px"><label>Amount</label><input type="number" step="0.01" min="0" name="amount" value="{{ number_format($pos['left'] / 100, 2, '.', '') }}"></div></div>
+<label>Bank reference or slip number (needed for a bank)</label><input name="reference" maxlength="80">
+<label>Banking slip (jpg, png or pdf; needed for a bank)</label><input type="file" name="slip" accept=".jpg,.jpeg,.png,.pdf">
+<label>Note (optional)</label><input name="note" maxlength="250"><p class="mt"><button class="btn primary">Place cash</button></p></form>@endif
+@endif
+</div>
+@endif
 <div class="card"><h3 style="margin-top:0">Receipts</h3><div style="overflow:auto"><table class="nodt"><thead><tr><th>Receipt</th><th>Time</th><th>Waiter</th><th>Paid by</th><th class="n">Subtotal</th><th class="n">Discount</th><th class="n">Tax</th><th class="n">Total</th></tr></thead><tbody>
 @forelse($receipts as $r)@php($sl = $r['sale'])
 <tr><td><a href="{{ route('till.receipt', $sl->id) }}">#{{ $sl->pos_order_id }}</a>@if($r['kind'] === 'complimentary') <span class="tag comp">complimentary</span>@elseif($r['kind'] === 'staff') <span class="tag staff">staff: {{ $r['who'] }}</span>@elseif($r['kind'] === 'voided') <span class="tag">voided</span>@endif</td>

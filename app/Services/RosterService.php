@@ -179,9 +179,10 @@ class RosterService
         if ($eid && ! $this->hr->canSee($by, Employee::findOrFail($eid))) {
             $this->fail('employee_id', 'Choose an employee you can see.');
         }
+        $type = ($in['shift_type_id'] ?? '') === '' ? null : (\App\Models\ShiftType::whereKey((int) $in['shift_type_id'])->exists() ? (int) $in['shift_type_id'] : null);
         $title = ($in['job_title_id'] ?? '') === '' ? null : (JobTitle::whereKey((int) $in['job_title_id'])->exists() ? (int) $in['job_title_id'] : $this->fail('job_title_id', 'Choose from the list.'));
 
-        return ['site_id' => $site->id, 'employee_id' => $eid, 'job_title_id' => $title, 'work_date' => $this->date($in['work_date'] ?? '', 'work_date'), 'start_time' => $start, 'end_time' => $end,
+        return ['site_id' => $site->id, 'employee_id' => $eid, 'job_title_id' => $title, 'shift_type_id' => $type, 'work_date' => $this->date($in['work_date'] ?? '', 'work_date'), 'start_time' => $start, 'end_time' => $end,
             'break_minutes' => (int) $break, 'notes' => ($in['notes'] ?? '') !== '' ? mb_substr(trim($in['notes']), 0, 255) : null];
     }
 
@@ -214,6 +215,48 @@ class RosterService
 
             return ['shift' => $shift, 'warnings' => collect($found)->where('level', 'warn')->pluck('message')->all()];
         });
+    }
+
+    /** Create or change a shift type. @param array<string, mixed> $in */
+    public function saveType(User $by, ?\App\Models\ShiftType $type, array $in): \App\Models\ShiftType
+    {
+        $this->need($by, 'hr.manage');
+        $name = trim((string) ($in['name'] ?? ''));
+        if ($name === '' || mb_strlen($name) > 40) {
+            $this->fail('name', 'Give the shift a name of up to 40 characters, such as Morning.');
+        }
+        $site = ($in['site_id'] ?? '') === '' ? null : $this->site($by, (int) $in['site_id'])->id;
+        if ($site === null && ! $by->allows('hr.manage')) {
+            $this->fail('site_id', 'Choose a site.');
+        }
+        $start = $this->time($in['start_time'] ?? '', 'start_time');
+        $end = $this->time($in['end_time'] ?? '', 'end_time');
+        $len = self::minutes($start, $end);
+        $max = (int) config('backoffice.hr.max_shift_hours', 16) * 60;
+        if ($start === $end || $len < 30 || $len > $max) {
+            $this->fail('end_time', 'A shift is between 30 minutes and '.($max / 60).' hours.');
+        }
+        $break = ($in['break_minutes'] ?? '') === '' ? 0 : $in['break_minutes'];
+        if (! ctype_digit((string) $break) || (int) $break >= $len) {
+            $this->fail('break_minutes', 'The break is whole minutes, shorter than the shift.');
+        }
+        $color = preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($in['color'] ?? '')) ? strtolower($in['color']) : null;
+        if (\App\Models\ShiftType::whereRaw('lower(name) = ?', [mb_strtolower($name)])->where('site_id', $site)->when($type, fn ($q) => $q->where('id', '!=', $type->id))->exists()) {
+            $this->fail('name', 'There is already a shift with that name.');
+        }
+        $data = ['site_id' => $site, 'name' => $name, 'start_time' => $start, 'end_time' => $end, 'break_minutes' => (int) $break, 'color' => $color, 'is_active' => (bool) ($in['is_active'] ?? true)];
+        $type ? $type->update($data) : $type = \App\Models\ShiftType::create($data);
+        Audit::record('shift_type.saved', 'shift_type', $type->id, null, $data, null, $site);
+
+        return $type;
+    }
+
+    public function deleteType(User $by, \App\Models\ShiftType $type): void
+    {
+        $this->need($by, 'hr.manage');
+        $type->site_id !== null && $this->site($by, $type->site_id);
+        Audit::record('shift_type.deleted', 'shift_type', $type->id, null, null, $type->name, $type->site_id);
+        $type->delete();   // shifts already on the rota keep their times
     }
 
     public function delete(User $by, RotaShift $shift, ?string $reason): void

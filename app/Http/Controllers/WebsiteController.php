@@ -45,7 +45,7 @@ class WebsiteController extends Controller
         $website && abort_unless($sites->contains('id', $website->site_id), 404);
 
         return view('online.edit', ['w' => $website, 'sites' => $sites, 'menus' => ExternalMenu::where('is_active', true)->orderBy('name')->get(), 'tab' => (string) $r->query('tab', 'main'),
-            'canEdit' => $r->user()->allows('config.edit'), 'preview' => $website ? $this->menus->menu($website)['count'] : 0]);
+            'canEdit' => $r->user()->allows('config.edit'), 'preview' => $website ? $this->menus->menu($website)['count'] : 0, 'pics' => $website ? GuestBrandService::images('website', $website->id) : null]);
     }
 
     public function save(Request $r, ?Website $website = null)
@@ -69,10 +69,21 @@ class WebsiteController extends Controller
             'marketing.facebook' => ['nullable', 'url', 'max:200'], 'marketing.instagram' => ['nullable', 'url', 'max:200'], 'marketing.x' => ['nullable', 'url', 'max:200'], 'marketing.tiktok' => ['nullable', 'url', 'max:200'],
             'payments' => ['nullable', 'array'], 'payments.*' => [Rule::in(array_keys(Website::PAYMENTS))],
             'user_fields' => ['nullable', 'array'], 'user_fields.*' => [Rule::in(array_keys(Website::FIELDS))],
+            'template' => ['nullable', Rule::in(array_keys(\App\Services\SiteTemplates::ALL))], 'site_pages' => ['nullable', 'array'], 'site_pages.email' => ['nullable', 'email', 'max:120'],
             'rules.min_order' => ['nullable', 'numeric', 'min:0'], 'rules.lead_minutes' => ['nullable', 'integer', 'between:0,480'],
         ], ['slug.regex' => 'Use lower-case letters, digits and hyphens, for example my-restaurant.', 'slug.unique' => 'That address is taken. Choose another.']);
         if (isset($in['design'])) {
             $in['design'] = GuestBrandService::clean($in['design']);
+        }
+        if ($website && isset($in['site_pages']) && $r->input('tab') === 'pages') {   // the page builder: only the home order and the venue's own pages change
+            $pics = GuestBrandService::images('website', $website->id);
+            $shas = collect([$pics['logo'], $pics['cover']])->filter()->merge($pics['gallery'])->pluck('sha1')->all();
+            $in['site_pages'] = array_replace($website->site_pages ?? [], \App\Services\SiteTemplates::cleanBuilder($in['site_pages'], $shas));
+        } elseif (isset($in['site_pages'])) {                                            // the Website pages tab: the words, kept next to what the builder saved
+            $in['site_pages'] = array_replace($website?->site_pages ?? [], \App\Services\SiteTemplates::cleanPages($in['site_pages']));
+        }
+        if ($website && $r->input('tab') === 'site') {
+            $in['features'] = collect(array_keys(\App\Services\SiteTemplates::FEATURES))->mapWithKeys(fn ($k) => [$k => $r->boolean('features.'.$k)])->all();
         }
         $in['is_active'] = $r->boolean('is_active', true);
         $in['payments'] = array_values($in['payments'] ?? ($website ? [] : ['cash']));
@@ -96,7 +107,7 @@ class WebsiteController extends Controller
         if ($website) {   // a tab only sends its own fields: leave the others as they were
             $tab = (string) $r->input('tab', 'main');
             $keep = ['main' => ['name', 'slug', 'mode', 'site_id', 'menu_id', 'domain', 'is_active'], 'design' => ['design'], 'marketing' => ['marketing'], 'payments' => ['payments', 'rules'],
-                'dine' => ['user_fields', 'qr_size']][$tab] ?? [];
+                'dine' => ['user_fields', 'qr_size'], 'site' => ['template', 'site_pages', 'features'], 'pages' => ['site_pages']][$tab] ?? [];
             $in = array_intersect_key($in, array_flip($keep));
             if ($tab === 'payments') {
                 $in['rules'] = array_replace($website->rules ?? [], $in['rules']);

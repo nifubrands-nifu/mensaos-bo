@@ -1,5 +1,5 @@
 'use strict';
-// Loyalty app for a business's customers: sign in with an emailed code, see points, history and vouchers, show the card at the till.
+// Customer Experience app for a business's customers: book, order, events and tickets, waiting list, feedback, rewards, activity, message choices and privacy.
 (function () {
   const API = '/api/v1/app/member';
   const $ = (s, r) => (r || document).querySelector(s);
@@ -30,7 +30,8 @@
     return { status: res.status, ok: !!(j && j.ok), j: j || { ok: false, error: 'The server answered with something unexpected.' } };
   }
   let toastT; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3500); }
-  function signedOut(m) { ls.del('m.token'); S.token = ''; S.me = null; location.hash = '#/login'; m && toast(m); }
+  function shareToken() { try { S.token ? localStorage.setItem('mensa-member-app', S.token) : localStorage.removeItem('mensa-member-app'); } catch (e) { /* storage blocked */ } }
+  function signedOut(m) { ls.del('m.token'); S.token = ''; shareToken(); S.me = null; location.hash = '#/login'; m && toast(m); }
   function chrome(title, tab) {
     clearInterval(qrTimer);
     $('#bar').innerHTML = title ? ((S.brand && S.brand.logo) ? '<img class="logo" alt="" src="' + esc(S.brand.logo) + '">' : '') + '<h1>' + esc(title) + '</h1>' : '';
@@ -44,7 +45,7 @@
     S.brand = b || null; b ? ls.set('m.brand', b) : ls.del('m.brand');
     const root = document.documentElement.style, pri = b && HEX.test(b.primary) ? b.primary : '#072D59', acc = b && HEX.test(b.accent) ? b.accent : '#FD6E88';
     root.setProperty('--acc', pri); root.setProperty('--acc2', acc);
-    document.title = (b && b.name) || 'Loyalty card'; $('#tc').setAttribute('content', pri); $('#atl').setAttribute('content', ((b && b.name) || 'Loyalty').slice(0, 14));
+    document.title = (b && b.name) || 'Customer Experience'; $('#tc').setAttribute('content', pri); $('#atl').setAttribute('content', ((b && b.name) || 'Experience').slice(0, 14));
     $('#mf').setAttribute('href', b ? API + '/manifest/' + encodeURIComponent(b.code) : 'manifest.webmanifest');
     $('#ati').setAttribute('href', b && b.logo ? b.logo : 'apple-touch-icon.png');
   }
@@ -97,7 +98,7 @@
         $('#le').textContent = ''; const pend = ls.get('m.pending', {});
         let r; try { r = await api('POST', '/auth/verify', { email, code: $('#code').value.trim(), marketing: !!pend.marketing, device_name: 'Phone' }); } catch (e) { $('#le').textContent = 'No connection. Try again when you have signal.'; return; }
         if (!r.ok) { $('#le').textContent = r.j.error || 'That code did not work.'; return; }
-        ls.del('m.pending'); S.token = r.j.token; ls.set('m.token', S.token); if (r.j.created) toast('Welcome! You are now a member.'); location.hash = '#/card';
+        ls.del('m.pending'); S.token = r.j.token; ls.set('m.token', S.token); shareToken(); if (r.j.created) toast('Welcome! You are now a member.'); location.hash = '#/card';
       };
     }
   }
@@ -114,7 +115,7 @@
       (m.status === 'suspended' ? '<p class="err">This membership is paused. Please ask at the till.</p>' : '') +
       '<h2>Show this at the till</h2><div class="qr" id="qr"><p class="mut">Making your code…</p></div><p class="mut center">The code changes every minute and works once. Turn your screen brightness up.</p>' +
       '<details style="margin-top:14px"><summary class="mut">Cashier cannot scan? Show the card number</summary><div class="code" id="bc">' + code128(m.card) + '<b>' + esc(m.card) + '</b></div></details>';
-    startQr();
+    startQr(); privacyBanner();
   }
   // A short-lived, one-time code: only a random token is in the picture, never your name or points. It renews itself before it runs out.
   function startQr() {
@@ -141,7 +142,7 @@
 
   // ---------------------------------------------------------------- offers
   async function offersView() {
-    chrome('Offers', 'offers'); const v = $('#view'); v.innerHTML = '<p class="mut center">Loading…</p>';
+    chrome('Offers', 'rewards'); const v = $('#view'); v.innerHTML = '<p class="mut center">Loading…</p>';
     if (!S.store) { v.innerHTML = '<p class="mut center" style="margin-top:30px">Choose your place in the Me tab to see its offers.</p>'; return; }
     let r; try { r = await api('GET', '/offers?store=' + encodeURIComponent(S.store)); } catch (e) { v.innerHTML = '<p class="center err">No connection.</p>'; return; }
     if (!r.ok) { v.innerHTML = '<p class="err">' + esc(r.j.error || 'Could not load.') + '</p>'; return; }
@@ -151,7 +152,7 @@
 
   // ---------------------------------------------------------------- history
   async function historyView(before) {
-    chrome('History', 'history'); const v = $('#view'); if (!before) v.innerHTML = '<p class="mut center">Loading…</p>';
+    chrome('Points history', 'activity'); const v = $('#view'); if (!before) v.innerHTML = '<p class="mut center">Loading…</p>';
     let r; try { r = await api('GET', '/history' + (before ? '?before=' + before : '')); } catch (e) { v.innerHTML = '<p class="center err">No connection.</p>'; return; }
     if (!r.ok) { v.innerHTML = '<p class="err">' + esc(r.j.error || 'Could not load.') + '</p>'; return; }
     const rows = r.j.items.map((i) => '<div class="row"><div class="n">' + esc(i.label) + '<small>' + esc(new Date(i.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })) + (i.place ? ' · ' + esc(i.place) : '') + (i.expires_on ? ' · expires ' + esc(i.expires_on) : '') + '</small></div><div class="' + (i.points >= 0 ? 'pos' : 'neg') + '">' + (i.points > 0 ? '+' : '') + num(i.points) + '</div></div>').join('');
@@ -161,7 +162,7 @@
 
   // ---------------------------------------------------------------- vouchers
   async function vouchersView() {
-    chrome('Vouchers', 'vouchers'); const v = $('#view'); v.innerHTML = '<p class="mut center">Loading…</p>';
+    chrome('Vouchers', 'rewards'); const v = $('#view'); v.innerHTML = '<p class="mut center">Loading…</p>';
     let r, m; try { r = await api('GET', '/vouchers'); if (!S.me) await loadMe(); } catch (e) { v.innerHTML = '<p class="center err">No connection.</p>'; return; }
     if (!r.ok) { v.innerHTML = '<p class="err">' + esc(r.j.error || 'Could not load.') + '</p>'; return; }
     const cur = S.me && S.me.currency;
@@ -182,7 +183,7 @@
     return String(n % 100000000).padStart(8, '0');
   }
   async function walletView() {
-    chrome('Wallet', 'wallet'); const v = $('#view'); clearInterval(qrTimer); v.innerHTML = '<p class="mut center">Loading…</p>';
+    chrome('Wallet', 'rewards'); const v = $('#view'); clearInterval(qrTimer); v.innerHTML = '<p class="mut center">Loading…</p>';
     let r, live = true; try { r = await api('GET', '/wallet'); } catch (e) { live = false; }
     let list;
     if (live && r.ok) { list = r.j.wallets; ls.set('m.wallets', list); S.vapid = r.j.vapid; }
@@ -224,7 +225,7 @@
       '<p class="mut">Member ' + esc(m.number) + (m.member_since ? ' since ' + esc(m.member_since) : '') + '</p>' +
       '<h2>Your data</h2><button class="btn sec" id="rx"' + (has('export') ? ' disabled' : '') + '>' + (has('export') ? 'Copy of my data requested' : 'Ask for a copy of my data') + '</button>' +
       '<button class="btn sec" id="re"' + (has('erasure') ? ' disabled' : '') + '>' + (has('erasure') ? 'Deletion requested' : 'Ask to delete my membership and data') + '</button><p class="mut">The business will handle these requests and contact you.</p>' +
-      '<button class="btn sec" id="cs">Change place</button><button class="btn" id="out" style="margin-top:24px">Sign out</button>';
+      '<a class="btn sec" href="#/messages" style="text-align:center;text-decoration:none">Message choices</a><a class="btn sec" href="#/privacy" style="text-align:center;text-decoration:none">Privacy and my data</a><button class="btn sec" id="cs">Change place</button><button class="btn" id="out" style="margin-top:24px">Sign out</button>';
     $('#cs').onclick = async () => { const r3 = await api('GET', '/brand'); const l = (r3.ok && r3.j.stores) || []; l.length > 1 ? storeView(l) : toast('Only one place is on the app.'); };
     const sb = $('#sb'); if (sb) sb.onclick = async () => { const r2 = await api('PATCH', '/me', { birthday: $('#bd').value }); r2.ok ? (S.me = r2.j.me, toast('Saved'), meView()) : toast((r2.j.errors && r2.j.errors.birthday && r2.j.errors.birthday[0]) || r2.j.error || 'Could not save.'); };
     $('#sn').onclick = async () => { const r2 = await api('PATCH', '/me', { name: $('#nm').value }); r2.ok ? (S.me = r2.j.me, toast('Saved')) : toast((r2.j.errors && r2.j.errors.name && r2.j.errors.name[0]) || r2.j.error || 'Could not save.'); };
@@ -234,12 +235,120 @@
     $('#out').onclick = async () => { try { await api('POST', '/auth/logout', {}); } catch (e) { /* expires by itself */ } signedOut(); };
   }
 
+
+  // ---------------------------------------------------------------- the places: eat (book, order, events, waiting list, feedback)
+  const dt = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const back = (h, t) => '<a class="backl" href="#/' + h + '">‹ ' + esc(t) + '</a>';
+  async function placeInfo() {
+    if (!S.store) return null;
+    try { const r = await api('GET', '/place?store=' + encodeURIComponent(S.store)); if (r.ok) { S.place = r.j.place; return S.place; } } catch (e) { return S.place || null; }
+    return null;
+  }
+  async function eatView() {
+    chrome((S.brand && S.brand.name) || 'Eat', 'eat'); const v = $('#view'); v.innerHTML = '<p class="mut center">Loading…</p>';
+    if (!S.store) { v.innerHTML = '<p class="mut center" style="margin-top:30px">Choose your place in the Me tab first.</p>'; return; }
+    const p = await placeInfo(); if (!p) { v.innerHTML = '<p class="center err">Could not load this place. Check your connection.</p>'; return; }
+    const tiles = [['book', 'Book a table', p.book_url], ['order', 'Order online', p.order_url], ['events', 'Events and tickets', p.events_url], ['feedback', 'Tell us how we did', p.feedback_url]].filter((t) => t[2]);
+    v.innerHTML = heroHtml() + '<div class="tiles">' + tiles.map((t) => '<a class="tile" href="#/go/' + t[0] + '"><b>' + esc(t[1]) + '</b></a>').join('') + '</div>' +
+      (tiles.length ? '' : '<p class="mut center">Nothing is switched on for this place yet.</p>') + (p.waitlist ? '<div id="wl"></div>' : '');
+    p.waitlist && waitlistBox(p);
+  }
+  async function waitlistBox(p) {
+    const box = $('#wl'); if (!box) return;
+    const r = await api('GET', '/waitlist'); const list = (r.ok && r.j.entries) || [];
+    box.innerHTML = '<h2>Join the waiting list</h2>' + (list.map((w) => '<div class="offer"><b>' + esc(w.place) + ': party of ' + num(w.party_size) + '</b><span>' + (w.status === 'notified' ? 'Your table is ready. Please come to the host.' : (w.ahead ? num(w.ahead) + ' ahead of you' : 'You are next')) + (w.quoted_minutes ? ' · about ' + num(w.quoted_minutes) + ' min' : '') + '</span><button class="btn sec lv" data-i="' + w.id + '">Leave the list</button></div>').join('') ||
+      '<p class="mut">Walking in and there is a wait? Join from your phone and we will let you know.</p><label for="ps">Party size</label><select id="ps">' + [1,2,3,4,5,6,7,8,9,10,12,15,20].map((n) => '<option>' + n + '</option>').join('') + '</select><button class="btn" id="jw">Join the waiting list</button>');
+    const j = $('#jw'); if (j) j.onclick = async () => { j.disabled = true; const x = await api('POST', '/waitlist', { store: p.code, party_size: Number($('#ps').value) }); x.ok ? (toast('You are on the list'), waitlistBox(p)) : (toast(x.j.error || 'Could not join.'), j.disabled = false); };
+    box.querySelectorAll('.lv').forEach((b) => { b.onclick = async () => { const x = await api('POST', '/waitlist/' + b.dataset.i + '/leave', {}); x.ok ? (toast('You left the list'), waitlistBox(p)) : toast(x.j.error || 'Could not leave.'); }; });
+  }
+  async function frameView(kind) {
+    chrome('', 'eat'); const v = $('#view'); const p = S.place || await placeInfo();
+    const url = p && { book: p.book_url, order: p.order_url, events: p.events_url, feedback: p.feedback_url }[kind];
+    if (!url) { v.innerHTML = back('eat', 'Back') + '<p class="mut center">That is not available right now.</p>'; return; }
+    const title = { book: 'Book a table', order: 'Order online', events: 'Events and tickets', feedback: 'Feedback' }[kind];
+    v.innerHTML = '<div class="fbar">' + back('eat', title) + '<a class="ext" href="' + esc(url) + '" target="_blank" rel="noopener">Open in browser</a></div><iframe class="frame" title="' + esc(title) + '" src="' + esc(url) + '" loading="lazy"></iframe>';
+  }
+
+  // ---------------------------------------------------------------- rewards: points, tiers, offers, vouchers, wallet
+  async function rewardsView() {
+    chrome('Rewards', 'rewards'); const v = $('#view'); v.innerHTML = '<p class="mut center">Loading…</p>';
+    let r; try { r = await api('GET', '/loyalty'); if (!S.me) await loadMe(); } catch (e) { v.innerHTML = '<p class="center err">No connection.</p>'; return; }
+    if (!r.ok) { v.innerHTML = '<p class="err">' + esc(r.j.error || 'Could not load.') + '</p>'; return; }
+    const L = r.j.loyalty, cur = L.currency;
+    const earn = L.earn ? '<div class="offer"><b>How you earn</b><span>' + num(L.earn.points_per_unit) + ' point' + (L.earn.points_per_unit === 1 ? '' : 's') + ' for every ' + esc(money(L.earn.unit_cents, cur)) + ' you spend' + (L.earn.multiplier_pct !== 100 ? ' (your tier earns ' + num(L.earn.multiplier_pct) + '%)' : '') + '. You earn on everything you spend: at the table or counter, orders online and event tickets. Points go to the account that owns your phone number, or to your card when you show it.</span></div>' : '';
+    const red = L.redeem ? '<div class="offer"><b>How you use points</b><span>Each point is worth ' + esc(money(L.redeem.point_value_cents, cur)) + '. ' + (L.redeem.can_redeem ? 'Your ' + num(L.points) + ' points are worth ' + esc(money(L.redeem.worth_cents, cur)) + '. Use them at the till (show your code), when you order online and when you buy tickets, while you are signed in to this app.' : 'You can use points from ' + num(L.redeem.min_points) + '.') + '</span></div>' : '';
+    const tiers = L.tiers.length ? '<h2>Tiers</h2>' + L.tiers.map((t) => '<div class="row"><div class="n"><b>' + esc(t.name) + '</b>' + (t.current ? ' <span class="tier">You are here</span>' : '') + '<small>from ' + num(t.from_points) + ' points in a year' + (t.multiplier_pct !== 100 ? ' · earns ' + num(t.multiplier_pct) + '%' : '') + '</small></div><div>' + (t.reached ? '✓' : '') + '</div></div>').join('') : '';
+    v.innerHTML = '<div class="card"><small>Your points</small><div class="pts">' + num(L.points) + '</div>' + (L.tier ? '<span class="tier">' + esc(L.tier) + '</span>' : '') + (L.categories.length ? '<br><small>' + L.categories.map(esc).join(' · ') + '</small>' : '') + '</div>' +
+      (L.expiring_points ? '<p class="err">' + num(L.expiring_points) + ' points expire within 60 days. Use them soon.</p>' : '') + earn + red + tiers +
+      '<div class="tiles" style="margin-top:14px"><a class="tile" href="#/offers"><b>Offers</b></a><a class="tile" href="#/vouchers"><b>Vouchers</b></a><a class="tile" href="#/wallet"><b>Wallet</b></a><a class="tile" href="#/history"><b>Points history</b></a></div>';
+  }
+
+  // ---------------------------------------------------------------- activity: bookings, waiting list, orders
+  async function activityView() {
+    chrome('Activity', 'activity'); const v = $('#view'); v.innerHTML = '<p class="mut center">Loading…</p>';
+    let r; try { r = await api('GET', '/reservations'); } catch (e) { v.innerHTML = '<p class="center err">No connection.</p>'; return; }
+    if (!r.ok) { v.innerHTML = '<p class="err">' + esc(r.j.error || 'Could not load.') + '</p>'; return; }
+    const card = (x) => '<div class="offer"><b>' + esc(x.place) + '</b><span>' + esc(x.date) + ' at ' + esc(x.time) + ' · party of ' + num(x.party_size) + (x.area ? ' · ' + esc(x.area) : '') + (x.table ? ' · table ' + esc(x.table) : '') + '</span><small class="mut">' + esc(x.number) + ' · ' + esc(x.status.replace('_', ' ')) + '</small>' + (x.notes ? '<small class="mut">' + esc(x.notes) + '</small>' : '') +
+      (x.can_cancel ? '<button class="btn sec cx" data-i="' + x.id + '">Cancel this booking</button>' : '') + '</div>';
+    v.innerHTML = '<h2>Upcoming bookings</h2>' + (r.j.upcoming.map(card).join('') || '<p class="mut">No upcoming bookings. <a href="#/go/book">Book a table</a>.</p>') +
+      (r.j.past.length ? '<h2>Earlier bookings</h2>' + r.j.past.map(card).join('') : '') + '<div id="wl2"></div><h2>Your orders</h2><p><a class="btn sec" href="#/orders" style="text-align:center;text-decoration:none">See your order history</a></p><a class="btn sec" href="#/history" style="text-align:center;text-decoration:none">Points history</a>';
+    v.querySelectorAll('.cx').forEach((b) => { b.onclick = async () => { if (!confirm('Cancel this booking?')) return; const x = await api('POST', '/reservations/' + b.dataset.i + '/cancel', {}); x.ok ? (toast('Booking cancelled'), activityView()) : toast(x.j.error || 'Could not cancel.'); }; });
+    const w = await api('GET', '/waitlist'); const box = $('#wl2');
+    if (box && w.ok && w.j.entries.length) box.innerHTML = '<h2>Waiting list</h2>' + w.j.entries.map((e) => '<div class="offer"><b>' + esc(e.place) + ': party of ' + num(e.party_size) + '</b><span>' + (e.status === 'notified' ? 'Your table is ready.' : (e.ahead ? num(e.ahead) + ' ahead of you' : 'You are next')) + '</span></div>').join('');
+  }
+  async function ordersView(before) {
+    chrome('Your orders', 'activity'); const v = $('#view'); if (!before) v.innerHTML = '<p class="mut center">Loading…</p>';
+    let r; try { r = await api('GET', '/orders' + (before ? '?before=' + before : '')); } catch (e) { v.innerHTML = '<p class="center err">No connection.</p>'; return; }
+    if (!r.ok) { v.innerHTML = '<p class="err">' + esc(r.j.error || 'Could not load.') + '</p>'; return; }
+    const rows = r.j.items.map((o) => '<div class="offer"><b>' + esc(o.place) + ' · ' + esc(money(o.total_cents, o.currency)) + '</b><span>' + esc(o.date) + (o.type ? ' · ' + esc(String(o.type).replace('_', ' ')) : '') + (o.points ? ' · +' + num(o.points) + ' points' : '') + '</span>' + (o.lines.length ? '<small class="mut">' + o.lines.map(esc).join(', ') + '</small>' : '') + '</div>').join('');
+    const tk = (!before && r.j.tickets && r.j.tickets.length) ? '<h2>Your tickets</h2>' + r.j.tickets.map((t) => '<div class="offer"><b>' + esc(t.event) + '</b><span>' + esc(t.when) + ' · ' + esc(money(t.total_cents)) + (t.points_used ? ' + ' + num(t.points_used) + ' points' : '') + (t.status === 'refunded' ? ' · refunded' : '') + '</span><small class="mut">' + esc(t.number) + '</small></div>').join('') + '<h2>Orders at the table, counter and online</h2>' : '';
+    if (!before) v.innerHTML = back('activity', 'Activity') + tk + '<div id="list">' + (rows || '<p class="mut center" style="margin-top:30px">No orders yet. They appear when you show your card or code at the till.</p>') + '</div><div id="more"></div>'; else $('#list').insertAdjacentHTML('beforeend', rows);
+    $('#more').innerHTML = r.j.next ? '<button class="btn sec" id="mb">Show older</button>' : ''; if (r.j.next) $('#mb').onclick = () => ordersView(r.j.next);
+  }
+
+  // ---------------------------------------------------------------- messages and privacy
+  async function messagesView() {
+    chrome('Messages', 'me'); const v = $('#view'); v.innerHTML = '<p class="mut center">Loading…</p>';
+    let r; try { r = await api('GET', '/preferences'); } catch (e) { v.innerHTML = '<p class="center err">No connection.</p>'; return; }
+    if (!r.ok) { v.innerHTML = '<p class="err">' + esc(r.j.error || 'Could not load.') + '</p>'; return; }
+    const NAMES = { email: 'Email', sms: 'SMS', whatsapp: 'WhatsApp', push: 'App notifications' };
+    v.innerHTML = back('me', 'Me') + '<p class="mut">Choose how we may contact you with offers. Your bookings, receipts and security messages are not affected. You can change this at any time.</p>' +
+      Object.keys(r.j.channels).map((k) => '<label class="chk"><input class="ch" data-k="' + k + '" type="checkbox"' + (r.j.channels[k] ? ' checked' : '') + '><span>' + esc(NAMES[k] || k) + '</span></label>').join('') +
+      '<h2>What you want to hear about</h2>' + r.j.topics.map((t) => '<label class="chk"><input class="it" type="checkbox" value="' + esc(t) + '"' + (r.j.interests.indexOf(t) >= 0 ? ' checked' : '') + '><span>' + esc(t) + '</span></label>').join('') + '<button class="btn" id="sv">Save my choices</button>';
+    $('#sv').onclick = async () => {
+      const channels = {}; v.querySelectorAll('.ch').forEach((c) => { channels[c.dataset.k] = c.checked; });
+      const interests = Array.from(v.querySelectorAll('.it:checked')).map((c) => c.value);
+      const x = await api('PUT', '/preferences', { channels, interests }); toast(x.ok ? 'Saved' : (x.j.error || 'Could not save.'));
+    };
+  }
+  async function privacyView() {
+    chrome('Privacy', 'me'); const v = $('#view'); v.innerHTML = '<p class="mut center">Loading…</p>';
+    let r; try { r = await api('GET', '/privacy'); } catch (e) { v.innerHTML = '<p class="center err">No connection.</p>'; return; }
+    if (!r.ok) { v.innerHTML = '<p class="err">' + esc(r.j.error || 'Could not load.') + '</p>'; return; }
+    const P = r.j, ok = P.accepted_version === P.version;
+    v.innerHTML = back('me', 'Me') + '<div class="offer"><b>How we use your data</b><span style="white-space:pre-line">' + esc(P.notice) + '</span></div>' +
+      (ok ? '<p class="mut">You accepted this notice on ' + esc(dt(P.accepted_at)) + '.</p>' : '<button class="btn" id="ac">I have read and accept</button>') +
+      '<h2>Your rights</h2><button class="btn sec" id="dl">Download a copy of my data</button><a class="btn sec" href="#/me" style="text-align:center;text-decoration:none">Ask to delete my membership</a>' +
+      (P.log.length ? '<h2>Your consent history</h2>' + P.log.map((l) => '<div class="row"><div class="n">' + esc(l.what) + '<small>' + esc(dt(l.at)) + '</small></div><div>' + (l.granted ? 'Yes' : 'No') + '</div></div>').join('') : '');
+    const ac = $('#ac'); if (ac) ac.onclick = async () => { const x = await api('POST', '/privacy/accept', {}); x.ok ? (toast('Thank you'), privacyView()) : toast(x.j.error || 'Could not save.'); };
+    $('#dl').onclick = async () => {
+      const x = await api('GET', '/export'); if (!x.ok) { toast(x.j.error || 'Could not prepare your data.'); return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(x.j.data, null, 2)], { type: 'application/json' })); a.download = 'my-data.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    };
+  }
+  async function privacyBanner() {
+    try { const r = await api('GET', '/privacy'); const b = $('#view'); if (r.ok && r.j.accepted_version !== r.j.version && b && location.hash.replace('#/', '') === 'card') b.insertAdjacentHTML('afterbegin', '<a class="offer" href="#/privacy" style="display:block;text-decoration:none;color:inherit"><b>Please read our privacy notice</b><span>Tap to read and accept it.</span></a>'); } catch (e) { /* later */ }
+  }
+
   // ---------------------------------------------------------------- routing
   function route() {
+    shareToken();
     const h = (location.hash || '').replace(/^#\/?/, '') || 'card';
     if (!S.token) { if (h !== 'login') { location.hash = '#/login'; return; } return loginView('email', (ls.get('m.pending', {}) || {}).email); }
     if (h === 'login') { location.hash = '#/card'; return; }
-    ({ card: cardView, offers: offersView, history: () => historyView(), vouchers: vouchersView, wallet: walletView, me: meView }[h] || cardView)();
+    const go = h.match(/^go\/(book|order|events|feedback)$/);
+    if (go) return frameView(go[1]);
+    ({ card: cardView, eat: eatView, rewards: rewardsView, activity: activityView, orders: () => ordersView(), messages: messagesView, privacy: privacyView, offers: offersView, history: () => historyView(), vouchers: vouchersView, wallet: walletView, me: meView }[h] || cardView)();
   }
   window.addEventListener('hashchange', route);
   resolveStore().then((x) => { Array.isArray(x) && !S.token ? storeView(x) : route(); });

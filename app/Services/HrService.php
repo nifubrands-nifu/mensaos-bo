@@ -665,7 +665,7 @@ class HrService
             $ok = ! $this->accessBlockers($e, $site->id);
             $screen = BaseDesignations::screenFor($e);
             $staff[] = ['code' => $e->number, 'name' => $e->display_name, 'role' => $t?->pos_role ?? 'server', 'permissions' => $ok ? PosPermissions::effective('employee', $e->id, $t) : [], 'pin_hash' => $ok ? $e->pin_hash : null, 'is_active' => $ok, 'department' => $dept($e->department_id),
-                'home' => $screen['home'], 'menu' => $screen['menu'],
+                'home' => $screen['home'], 'menu' => $screen['menu'], 'team' => app(WaiterTeamService::class)->forEmployee($e->id),
                 'settle_extra' => $ok && Setting::get('pos_multi_cashier') === '1',
                 'settle_override' => $ok && Setting::get('pos_managers_settle') !== '0' && ($t?->pos_role === 'manager')];
         }

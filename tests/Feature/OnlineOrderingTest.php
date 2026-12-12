@@ -231,6 +231,33 @@ class OnlineOrderingTest extends TestCase
         $this->assertNull($sent['loyalty']['guest'], 'no member signed in');
     }
 
+    public function test_every_order_from_a_member_tells_the_till_who_they_are_even_with_no_discount(): void
+    {
+        [$w, $site, $token, $c, $acct] = $this->memberAndCombo();
+        $svc = app(OnlineOrderService::class);
+        $in = ['lines' => [['sku' => 'burger', 'size' => '', 'qty' => 1, 'mods' => [['group' => 'COOK', 'option' => 'Rare']]]], 'table' => '4', 'general' => true, 'customer' => ['name' => 'Ann'], 'payment_method' => 'cash'];
+        $o = $svc->place($w, $in, $c)['order'];
+        $sent = collect($this->withToken($token)->getJson('/api/v1/sync/online-orders')->json('orders'))->firstWhere('ref', $o->number);
+        $this->assertSame($c->number, $sent['loyalty']['guest'], 'a plain order still earns points: the till must know the member');
+        $this->assertSame(0, $sent['discount_cents']);
+    }
+
+    public function test_the_owner_of_the_phone_number_earns_points_without_signing_in_but_cannot_spend_them(): void
+    {
+        [$w, $site, $token, $c, $acct] = $this->memberAndCombo();
+        $w->update(['user_fields' => ['name', 'phone']]);
+        \App\Models\CustomerContact::create(['customer_id' => $c->id, 'kind' => 'phone', 'value' => '0712 345 678', 'normalized' => '254712345678', 'is_primary' => true]);
+        $svc = app(OnlineOrderService::class);
+        $in = ['lines' => [['sku' => 'burger', 'size' => '', 'qty' => 1, 'mods' => [['group' => 'COOK', 'option' => 'Rare']]]], 'table' => '4', 'customer' => ['name' => 'Ann', 'phone' => '0712345678'], 'payment_method' => 'cash'];
+        $o = $svc->place($w, $in)['order'];   // nobody signed in
+        $this->assertSame($c->id, $o->customer_id);
+        $sent = collect($this->withToken($token)->getJson('/api/v1/sync/online-orders')->json('orders'))->firstWhere('ref', $o->number);
+        $this->assertSame($c->number, $sent['loyalty']['guest']);
+        $this->assertSame(0, $sent['discount_cents'], 'a phone number alone never gives a discount');
+        $this->assertSame(0, (int) $sent['loyalty']['redeem_points']);
+        $this->assertSame(100, app(\App\Services\LoyaltyService::class)->balance($acct), 'no points were spent');
+    }
+
     public function test_a_member_spends_points_and_gets_them_back_when_the_order_is_cancelled(): void
     {
         [$w, $site, $token, $c, $acct] = $this->memberAndCombo();

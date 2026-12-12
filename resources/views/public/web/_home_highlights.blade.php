@@ -1,0 +1,1 @@
+@if(count($pages['highlights']))<section class="sec"><div class="w"><div class="grid">@foreach($pages['highlights'] as $h)<div class="card"><div class="b"><h3>{{ $h['title'] }}</h3><p class="mut" style="margin:6px 0 0">{{ $h['text'] }}</p></div></div>@endforeach</div></div></section>@endif

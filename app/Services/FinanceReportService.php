@@ -43,6 +43,7 @@ class FinanceReportService
         'revenue_per_customer' => ['Revenue per customer and per seat', 'Sales per cover for each branch, and sales per available seat per day where the floor plan has seats.', ['site', 'from', 'to'], 'sales.view', 'analytics'],
         'weekday_weekend' => ['Weekday and weekend sales', 'Sales for each day of the week, and weekdays against weekends.', ['site', 'from', 'to'], 'sales.view', 'analytics'],
         'channel_profitability' => ['Sales channel profitability', 'For dine-in, takeaway, delivery and every other order type: sales, recipe cost of what was sold and the margin.', ['site', 'from', 'to'], 'sales.view', 'analytics'],
+        'fnb_cost' => ['Food & beverage cost', 'Sales, recipe cost and cost percentage for food, soft drinks and alcohol, with the cost of sales the books carry for the same dates.', ['site', 'from', 'to'], 'sales.view', 'analytics'],
         'discount_dependency' => ['Discount dependency', 'Each month: the share of receipts that carried a discount, discounts as a share of sales, and how a discounted receipt compares with a full-price one.', ['site', 'from', 'to'], 'sales.view', 'analytics'],
         'revenue_leakage' => ['Revenue leakage detection', 'Places where money may be slipping: closed receipts not fully paid, heavy discounts, voids, refunds, till shifts short of cash and lines sold at nothing.', ['site', 'from', 'to'], 'sales.view', 'analytics'],
         // ledger reports (accounting.view)
@@ -573,6 +574,56 @@ class FinanceReportService
         }
 
         return ['columns' => ['day' => ['Day', 'text'], 'days' => ['Trading days', 'qty'], 'receipts' => ['Receipts', 'qty'], 'net' => ['Net sales', 'money'], 'per_day' => ['Net sales per day', 'money'], 'avg' => ['Average receipt', 'money']], 'rows' => $rows, 'note' => 'Weekends are Saturday and Sunday. Trading days are days with at least one closed receipt.'];
+    }
+
+    private function fnbCost(User $u, array $p): array
+    {
+        [$from, $to] = $this->range($p);
+        $sites = $this->sites($u, $p);
+        $costing = app(RecipeCostingService::class);
+        $lines = DB::table('sale_lines')->join('sales', 'sales.id', '=', 'sale_lines.sale_id')->where('sales.status', 'closed')->whereDate('sales.business_date', '>=', $from)->whereDate('sales.business_date', '<=', $to)
+            ->when($sites !== null, fn ($w) => $w->whereIn('sale_lines.site_id', $sites))->groupBy('sale_lines.category', 'sale_lines.sku', 'sale_lines.size')
+            ->selectRaw('sale_lines.category as cat, sale_lines.sku as sku, sale_lines.size as size, sum(sale_lines.qty) as q, sum(sale_lines.total_cents) as rev')->get();
+        $names = ['food_sales' => 'Food', 'beverage_sales' => 'Beverages (soft)', 'alcohol_sales' => 'Alcohol', 'other_sales' => 'Other'];
+        $cache = [];
+        $acc = [];
+        foreach ($lines as $l) {
+            $g = ShiftPostingService::revenueKey($l->cat);
+            $a = &$acc[$g];
+            $a ??= ['sales' => 0, 'cost' => 0.0, 'uncosted' => 0];
+            $a['sales'] += (int) $l->rev;
+            $key = mb_strtolower((string) $l->sku).'|'.$l->size;
+            $unit = $l->sku ? ($cache[$key] ??= (function () use ($costing, $l) {
+                $s = $costing->sheet((string) $l->sku, ($l->size ?? '') === '' ? null : $l->size);
+
+                return $s && $s['total_cents'] !== null ? (float) $s['total_cents'] : false;
+            })()) : false;
+            $unit === false ? $a['uncosted'] += (int) $l->rev : $a['cost'] += $unit * (float) $l->q;
+            unset($a);
+        }
+        $rows = [];
+        $tot = ['sales' => 0, 'cost' => 0, 'uncosted' => 0];
+        foreach ($names as $k => $label) {
+            if (! isset($acc[$k])) {
+                continue;
+            }
+            $a = $acc[$k];
+            $costed = $a['sales'] - $a['uncosted'];
+            $rows[] = ['group' => $label, 'sales' => $a['sales'], 'cost' => (int) round($a['cost']), 'cost_pct' => $costed > 0 ? round($a['cost'] / $costed * 100, 1) : null, 'margin' => (int) round($costed - $a['cost']), 'uncosted' => $a['uncosted']];
+            $tot['sales'] += $a['sales'];
+            $tot['cost'] += (int) round($a['cost']);
+            $tot['uncosted'] += $a['uncosted'];
+        }
+        $costedAll = $tot['sales'] - $tot['uncosted'];
+        $rows[] = ['group' => 'All sales', 'sales' => $tot['sales'], 'cost' => $tot['cost'], 'cost_pct' => $costedAll > 0 ? round($tot['cost'] / $costedAll * 100, 1) : null, 'margin' => $costedAll - $tot['cost'], 'uncosted' => $tot['uncosted']];
+        // what the books actually carry as cost of sales for the same dates (stock that left, at cost)
+        $booked = (int) DB::table('journal_lines')->join('journal_entries', 'journal_entries.id', '=', 'journal_lines.journal_entry_id')->join('gl_accounts', 'gl_accounts.id', '=', 'journal_lines.gl_account_id')
+            ->where('gl_accounts.class', 'cogs')->where('journal_entries.status', 'posted')->whereDate('journal_entries.entry_date', '>=', $from)->whereDate('journal_entries.entry_date', '<=', $to)
+            ->when($sites !== null, fn ($w) => $w->whereIn('journal_lines.site_id', $sites))->selectRaw('coalesce(sum(journal_lines.debit_cents - journal_lines.credit_cents),0) v')->value('v');
+        $rows[] = ['group' => 'Cost of sales in the books', 'sales' => null, 'cost' => $booked, 'cost_pct' => $tot['sales'] > 0 ? round($booked / $tot['sales'] * 100, 1) : null, 'margin' => null, 'uncosted' => null];
+
+        return ['columns' => ['group' => ['Group', 'text'], 'sales' => ['Sales', 'money'], 'cost' => ['Cost', 'money'], 'cost_pct' => ['Cost %', 'pct'], 'margin' => ['Margin', 'money'], 'uncosted' => ['Sales with no recipe cost', 'money']], 'rows' => $rows,
+            'note' => 'Food and drink are told apart by the menu category, as for revenue in the books. Cost is the recipe cost of what was sold today; the last line is the cost of sales posted to the books from stock that left, so the two show how far recipes and real stock use are apart.'];
     }
 
     private function channelProfitability(User $u, array $p): array

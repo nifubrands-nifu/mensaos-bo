@@ -68,7 +68,7 @@ h2.cat::after{content:"";flex:1;height:2px;border-radius:2px;background:linear-g
 </style></head>
 <body><main>
 @php($social = collect(['facebook' => 'Facebook', 'instagram' => 'Instagram', 'x' => 'X', 'tiktok' => 'TikTok'])->filter(fn ($l, $k) => ! empty($m[$k]))->map(fn ($l, $k) => '<a href="'.e($m[$k]).'" rel="noopener" target="_blank">'.$l.'</a>')->implode(' '))
-@include('public._brand_hero', ['title' => $w->name, 'hero_extra' => $social !== '' ? '<p class="small">'.$social.'</p>' : ''])
+@unless($embed ?? false)@include('public._brand_hero', ['title' => $w->name, 'hero_extra' => $social !== '' ? '<p class="small">'.$social.'</p>' : ''])@endunless
 <div class="status"><span class="pill {{ ($open['open'] ?? true) && ($rules['accepting'] ?? true) || $w->mode === 'qr_menu' ? '' : 'off' }}">{{ $w->mode === 'qr_menu' ? 'Menu' : (($open['open'] && $rules['accepting']) ? 'Open for orders' : 'Closed for orders') }}</span>@if($w->mode === 'dine_in' && $table)<span class="pill tbl">Table {{ $table }}</span>@endif<button type="button" id="install">⬇ Install app</button></div>
 @if($w->mode === 'qr_menu')<p class="muted">Browse the menu, then tell your server what you would like.</p>
 @elseif(! $rules['accepting'])<p class="warn" role="alert">We are not taking online orders right now. You can still look at the menu.</p>
@@ -233,7 +233,7 @@ function body(extra){
 const csrf=document.querySelector('meta[name=csrf-token]').content;
 // ---- rewards: sign in with an emailed code (the same sign-in as the loyalty app); the browser remembers it
 let MEMBER='';const MKEY='mensa-member-'+location.pathname;
-try{MEMBER=localStorage.getItem(MKEY)||'';}catch(e){}
+try{MEMBER=localStorage.getItem(MKEY)||localStorage.getItem('mensa-member-app')||'';}catch(e){}
 function setMember(t){MEMBER=t||'';try{t?localStorage.setItem(MKEY,t):localStorage.removeItem(MKEY);}catch(e){}}
 function showMember(j){
   if(!$('rewards'))return;const on=!!(j&&j.ok);
@@ -268,7 +268,7 @@ async function quote(){
 $('place').onclick=async()=>{
   const b=$('place');$('msg').textContent='';b.disabled=true;b.textContent='Placing your order…';
   const {ok,j}=await post(URLS.place,body());
-  if(ok){if(j.pay&&j.pay.redirect){location.href=j.pay.redirect;}else location.href=j.url;return;}
+  if(ok){if(j.pay&&j.pay.redirect){(window.top||window).location.href=j.pay.redirect;}else location.href=j.url;return;}
   b.disabled=!!CLOSED;b.textContent='Place order';$('msg').textContent=j.message||'Something went wrong. Please try again.';
 };
 document.querySelectorAll('#checkout input,#checkout select').forEach(e=>e.addEventListener('change',quoteSoon));

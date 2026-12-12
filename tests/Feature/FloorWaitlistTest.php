@@ -136,12 +136,10 @@ class FloorWaitlistTest extends TestCase
     {
         [$m, $site, $v, $b, $f] = $this->world();
         $t = $f->saveTable($m, null, ['venue_id' => $v->id, 'label' => 'T9', 'seats' => 6]);
-        foreach ([['bq.floor', []], ['bq.floor', ['mode' => 'edit']], ['bq.waitlist', []], ['bq.reservations', ['new' => 1, 'table_id' => $t->id, 'venue_id' => $v->id]]] as [$name, $q]) {
+        foreach ([['bq.waitlist', []], ['bq.reservations', ['new' => 1, 'table_id' => $t->id, 'venue_id' => $v->id]]] as [$name, $q]) {
             $this->actingAs($m)->get(route($name, $q))->assertOk();
         }
-        $this->actingAs($m)->get(route('bq.floor', ['mode' => 'edit']))->assertSee('T9');
-        $this->actingAs($m)->postJson(route('bq.table.move', $t), ['x' => 20, 'y' => 30])->assertOk();
-        $this->actingAs($m)->postJson(route('bq.table.move', $t), ['x' => 200, 'y' => 30])->assertStatus(422);
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('bq.floor'), 'The Banqueting floor plan page is gone: the till owns the layout.');
 
         $this->actingAs($m)->post(route('bq.reservation.store'), ['site_id' => $site->id, 'venue_id' => $v->id, 'table_id' => $t->id, 'guest_name' => 'Drawer', 'party_size' => 2, 'date' => now()->addDay()->format('Y-m-d'), 'time' => '19:00'])->assertRedirect();
         $this->assertSame($t->id, Reservation::firstWhere('guest_name', 'Drawer')->table_id);

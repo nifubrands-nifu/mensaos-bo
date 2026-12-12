@@ -25,7 +25,7 @@
 <label>Days closed (YYYY-MM-DD, separated by commas or spaces)</label><input type="text" name="blackout_dates" value="{{ implode(', ', $s['blackout_dates']) }}" @disabled(! $can)>
 <label>Message at the top of the booking page</label><input type="text" name="welcome" maxlength="300" value="{{ $s['welcome'] }}" @disabled(! $can)>
 <label class="check"><input type="checkbox" name="choose_tables" value="1" @checked($s['choose_tables']) @disabled(! $can)> Let guests choose their table on the floor plan (one table, or several to sit together)</label>
-<p class="muted">Needs an area that is offered online, with its tables drawn on the floor plan (Banqueting &gt; Floor plan). Guests can also leave it and be seated on arrival.</p>
+<p class="muted">Needs an area that is offered online, with its tables, which come from the POS floor layout. Guests can also leave it and be seated on arrival.</p>
 <h3>Guest messages</h3>
 <div class="row" style="gap:16px">@foreach(\App\Services\GuestMessageService::CHANNELS as $k => $l)<label class="check" style="width:auto"><input type="checkbox" name="channels[{{ $k }}]" value="1" {{ ! empty($s['channels'][$k]) ? 'checked' : '' }} @disabled(! $can)> {{ $l }}</label>@endforeach</div>
 <div class="row" style="gap:12px;flex-wrap:wrap"><div style="width:140px"><label>Phone country code</label><input type="text" name="country_code" value="{{ $s['country_code'] }}" @disabled(! $can)></div>

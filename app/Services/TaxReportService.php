@@ -14,6 +14,8 @@ class TaxReportService
         'vat_return' => ['VAT return', 'Output tax on sales, input tax on approved supplier invoices, and the net payable for the period.', ['site', 'from', 'to'], 'accounting.view', 'tax'],
         'tax_reconciliation' => ['Tax reconciliation', 'Tax on sales and on supplier invoices against what the ledger holds on the VAT accounts for the same period, with the difference.', ['site', 'from', 'to'], 'accounting.view', 'tax'],
         'withholding_tax' => ['Withholding tax', 'Tax withheld from supplier invoices in the period, per supplier, with the supplier tax PIN.', ['site', 'from', 'to'], 'accounting.view', 'tax'],
+        'sales_tax_summary' => ['Tax, levy and service charge summary', 'Every tax and levy the tills charged, per day: receipts, amount before tax, tax or levy, and the service charge, for matching to the KRA return. Closed sales only.', ['site', 'from', 'to'], 'accounting.view', 'tax'],
+        'sales_tax_receipts' => ['Tax, levy and service charge per receipt', 'Each closed receipt with its taxable amount, every tax and levy, service charge and total, to match against eTIMS receipts.', ['site', 'from', 'to'], 'accounting.view', 'tax'],
         'tax_exemptions' => ['Tax exemptions', 'Supplier invoices from VAT-exempt suppliers, and sales receipts carrying no tax.', ['site', 'from', 'to'], 'accounting.view', 'tax'],
         'etims_status' => ['eTIMS submission status', 'Every approved or paid supplier invoice in the period and whether it has been reported to eTIMS, with the receipt reference or the error.', ['site', 'from', 'to'], 'accounting.view', 'tax'],
         'corporate_tax_estimate' => ['Corporate tax estimate', 'Profit from the ledger for the period times the corporate tax rate. An estimate: it ignores tax adjustments.', ['site', 'from', 'to'], 'accounting.view', 'tax'],
@@ -104,6 +106,46 @@ class TaxReportService
             ->map(fn ($r) => ['supplier' => $r->name, 'pin' => $r->tax_pin ?: 'Missing', 'invoices' => (int) $r->n, 'base' => (int) $r->base, 'wht' => (int) $r->wht])->all();
 
         return ['columns' => ['supplier' => ['Supplier', 'text'], 'pin' => ['Tax PIN', 'text'], 'invoices' => ['Invoices', 'qty'], 'base' => ['Amount before tax', 'money'], 'wht' => ['Tax withheld', 'money']], 'rows' => $rows, 'note' => 'Withholding is set from the withholding code on the supplier.'];
+    }
+
+    private function salesTaxSummary(User $u, array $p): array
+    {
+        [$from, $to] = $this->range($p);
+        $sites = $this->sites($u, $p);
+        $base = fn () => DB::table('sales')->where('status', 'closed')->whereDate('business_date', '>=', $from)->whereDate('business_date', '<=', $to)->when($sites !== null, fn ($q) => $q->whereIn('site_id', $sites));
+        $rows = [];
+        $t = DB::table('sale_taxes as x')->join('sales as s', 's.id', '=', 'x.sale_id')->where('s.status', 'closed')->whereDate('s.business_date', '>=', $from)->whereDate('s.business_date', '<=', $to)
+            ->when($sites !== null, fn ($q) => $q->whereIn('s.site_id', $sites))->groupBy('s.business_date', 'x.code', 'x.name', 'x.kind', 'x.rate', 'x.inclusive')->orderBy('s.business_date')->orderBy('x.code')
+            ->selectRaw('s.business_date as d, x.code, x.name, x.kind, x.rate, x.inclusive, count(*) as n, sum(x.taxable_cents) as base, sum(x.amount_cents) as amt')->get();
+        foreach ($t as $r) {
+            $rows[] = ['date' => $r->d, 'kind' => $r->kind === 'levy' ? 'Levy' : 'Tax', 'code' => $r->code, 'name' => $r->name, 'rate' => rtrim(rtrim(number_format((float) $r->rate, 3), '0'), '.').'%'.($r->inclusive ? ' incl.' : ' excl.'), 'receipts' => (int) $r->n, 'base' => (int) $r->base, 'amount' => (int) $r->amt];
+        }
+        foreach ($base()->where('fee_cents', '<>', 0)->groupBy('business_date')->orderBy('business_date')->selectRaw('business_date as d, count(*) as n, sum(fee_cents) as f, sum(subtotal_cents - discount_cents) as b')->get() as $r) {
+            $rows[] = ['date' => $r->d, 'kind' => 'Service charge', 'code' => 'SERVICE', 'name' => 'Service charge', 'rate' => '', 'receipts' => (int) $r->n, 'base' => (int) $r->b, 'amount' => (int) $r->f];
+        }
+        usort($rows, fn ($a, $b) => [$a['date'], $a['kind'], $a['code']] <=> [$b['date'], $b['kind'], $b['code']]);
+        $detail = collect($rows)->where('kind', '!=', 'Service charge')->sum('amount');
+        $all = (int) $base()->sum('tax_cents');
+        $note = "Period $from to $to, closed sales only; voided sales are left out. ".($detail === $all ? 'The tax and levy lines add up to the tax on the sales register.' : 'Tax and levy lines add to '.number_format($detail / 100, 2).' but the sales register shows '.number_format($all / 100, 2).' for the period: sales closed before the tills reported a per-tax breakdown carry only a total.');
+
+        return ['columns' => ['date' => ['Date', 'date'], 'kind' => ['Kind', 'text'], 'code' => ['Code', 'text'], 'name' => ['Name', 'text'], 'rate' => ['Rate', 'text'], 'receipts' => ['Receipts', 'qty'], 'base' => ['Amount before tax', 'money'], 'amount' => ['Tax / levy / charge', 'money']], 'rows' => $rows, 'note' => $note];
+    }
+
+    private function salesTaxReceipts(User $u, array $p): array
+    {
+        [$from, $to] = $this->range($p);
+        $sites = $this->sites($u, $p);
+        $sales = DB::table('sales')->where('status', 'closed')->whereDate('business_date', '>=', $from)->whereDate('business_date', '<=', $to)->when($sites !== null, fn ($q) => $q->whereIn('site_id', $sites))
+            ->orderBy('business_date')->orderBy('pos_order_id')->limit(5000)->get(['id', 'site_id', 'business_date', 'pos_order_id', 'terminal_code', 'subtotal_cents', 'discount_cents', 'fee_cents', 'tax_cents', 'total_cents']);
+        $by = DB::table('sale_taxes')->whereIn('sale_id', $sales->pluck('id'))->get()->groupBy('sale_id');
+        $rows = $sales->map(function ($s) use ($by) {
+            $x = $by->get($s->id, collect());
+
+            return ['date' => $s->business_date, 'receipt' => '#'.$s->pos_order_id, 'terminal' => (string) $s->terminal_code, 'net' => (int) ($s->subtotal_cents - $s->discount_cents), 'detail' => $x->map(fn ($t) => $t->code.' '.number_format($t->amount_cents / 100, 2))->implode(' · '),
+                'service' => (int) $s->fee_cents, 'tax' => (int) $s->tax_cents, 'total' => (int) $s->total_cents];
+        })->all();
+
+        return ['columns' => ['date' => ['Date', 'date'], 'receipt' => ['Receipt', 'text'], 'terminal' => ['Till', 'text'], 'net' => ['Amount before tax', 'money'], 'detail' => ['Taxes and levies', 'text'], 'service' => ['Service charge', 'money'], 'tax' => ['Total tax', 'money'], 'total' => ['Receipt total', 'money']], 'rows' => $rows, 'note' => "Period $from to $to. Shows up to 5,000 receipts; narrow the dates for more."];
     }
 
     private function taxExemptions(User $u, array $p): array

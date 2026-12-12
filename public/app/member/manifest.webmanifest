@@ -1,7 +1,7 @@
 {
-  "name": "Loyalty card",
-  "short_name": "Loyalty",
-  "description": "Your points, vouchers and membership card",
+  "name": "Customer Experience",
+  "short_name": "Experience",
+  "description": "Book, order, see events, earn rewards and manage your membership",
   "id": "/app/member/",
   "start_url": "/app/member/",
   "scope": "/app/member/",

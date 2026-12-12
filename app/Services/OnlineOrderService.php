@@ -308,6 +308,23 @@ class OnlineOrderService
         }
     }
 
+    /** The rewards member who owns this phone number, so every order they place earns points; null when nobody does. */
+    private function guestByPhone(string $phone): ?\App\Models\Customer
+    {
+        if (trim($phone) === '') {
+            return null;
+        }
+        try {
+            $c = app(\App\Services\CustomerService::class)->findByPhone($phone);
+
+            return $c && \App\Models\LoyaltyAccount::where('customer_id', $c->id)->where('status', 'active')->exists() ? $c : null;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
     /**
      * Take the order. Cash and pay-at-counter orders go straight to the till; online payments wait until the money is confirmed.
      *
@@ -366,7 +383,9 @@ class OnlineOrderService
         $method === 'mpesa' && ! app(MpesaService::class)->stkReady() && $this->fail('payment_method', 'M-Pesa is not available right now.');
         $method === 'card' && ! app(PesapalService::class)->ready() && $this->fail('payment_method', 'Card payment is not available right now.');
 
-        $order = DB::transaction(function () use ($w, $q, $cust, $method, $table, $address, $in, $tab, $member) {
+        // whoever owns the phone number given earns the points, even without signing in; using points and member offers still needs the emailed-code sign-in
+        $guest = $member ?? $this->guestByPhone((string) $cust['phone']);
+        $order = DB::transaction(function () use ($w, $q, $cust, $method, $table, $address, $in, $tab, $member, $guest) {
             $n = OnlineOrder::whereDate('created_at', now()->toDateString())->where('site_id', $w->site_id)->count() + 1;
 
             $order = OnlineOrder::create([
@@ -375,8 +394,8 @@ class OnlineOrderService
                 'subtotal_cents' => (int) round($q['subtotal'] * 100), 'fee_cents' => (int) round($q['fee'] * 100), 'total_cents' => (int) round($q['total'] * 100), 'zone_code' => $q['zone'],
                 'payment_method' => $method, 'payment_status' => in_array($method, ['mpesa', 'card'], true) ? 'pending' : 'unpaid', 'idem' => ($in['idem'] ?? null) ?: null,
                 'promised_at' => $q['mode'] === 'dine_in' ? null : now()->addMinutes((int) self::rules($w)['lead_minutes']),
-                'customer_id' => $member?->id, 'discount_cents' => (int) round($q['discount'] * 100),
-                'loyalty' => ($q['loyalty']['discount'] > 0 || $q['loyalty']['surcharge'] > 0 || $q['loyalty']['applied'] || $q['loyalty']['combos']) && $member !== null || $q['loyalty']['combos'] ? ['guest' => $member?->number, 'label' => $q['loyalty']['label'], 'applied' => $q['loyalty']['applied'], 'combos' => $q['loyalty']['combos'],
+                'customer_id' => $guest?->id, 'discount_cents' => (int) round($q['discount'] * 100),
+                'loyalty' => $guest !== null || $q['loyalty']['combos'] || $q['loyalty']['applied'] ? ['guest' => $guest?->number, 'label' => $q['loyalty']['label'], 'applied' => $q['loyalty']['applied'], 'combos' => $q['loyalty']['combos'],
                     'gifts' => $q['loyalty']['gifts'], 'messages' => $q['loyalty']['messages'], 'bonus_points' => $q['loyalty']['bonus_points'], 'redeem_points' => $q['loyalty']['redeem']['points'], 'surcharge_cents' => (int) round($q['loyalty']['surcharge'] * 100)] : null,
             ]);
             // points are spent now, so the same points cannot pay for a second order; they come back if this one is cancelled

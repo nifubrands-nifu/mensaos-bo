@@ -35,6 +35,8 @@ Route::prefix('v1/sync')->middleware(['site.token', 'throttle:600,1'])->group(fu
     Route::post('customers/assist/verify', [CustomerSyncController::class, 'assistVerify'])->middleware('throttle:20,1');
     Route::get('bookings', [\App\Http\Controllers\Api\BookingSyncController::class, 'feed']);
     Route::post('floor', [\App\Http\Controllers\Api\BookingSyncController::class, 'floor']);
+    Route::get('requisition/options', [\App\Http\Controllers\Api\KitchenRequisitionSyncController::class, 'options']);
+    Route::post('requisitions', [\App\Http\Controllers\Api\KitchenRequisitionSyncController::class, 'store'])->middleware('throttle:30,1');
     Route::get('tickets', [\App\Http\Controllers\Api\TicketSyncController::class, 'events']);
     Route::post('tickets/sell', [\App\Http\Controllers\Api\TicketSyncController::class, 'sell']);
     Route::get('tickets/voucher/{code}', [\App\Http\Controllers\Api\TicketSyncController::class, 'voucher'])->where('code', '[A-Za-z0-9 -]{4,20}');
@@ -96,12 +98,27 @@ Route::prefix('v1/app/member')->group(function () {
         Route::get('wallet', [\App\Http\Controllers\Api\MemberBrandController::class, 'wallet']);
         Route::post('push/subscribe', [\App\Http\Controllers\Api\MemberBrandController::class, 'pushSubscribe'])->middleware('throttle:20,1');
         Route::get('offers', [\App\Http\Controllers\Api\MemberBrandController::class, 'offers']);
+        // Customer Experience screens
+        Route::get('place', [\App\Http\Controllers\Api\MemberExperienceController::class, 'place']);
+        Route::get('reservations', [\App\Http\Controllers\Api\MemberExperienceController::class, 'reservations']);
+        Route::post('reservations/{id}/cancel', [\App\Http\Controllers\Api\MemberExperienceController::class, 'cancelReservation'])->whereNumber('id')->middleware('throttle:10,1');
+        Route::get('waitlist', [\App\Http\Controllers\Api\MemberExperienceController::class, 'waitlist']);
+        Route::post('waitlist', [\App\Http\Controllers\Api\MemberExperienceController::class, 'joinWaitlist'])->middleware('throttle:6,1');
+        Route::post('waitlist/{id}/leave', [\App\Http\Controllers\Api\MemberExperienceController::class, 'leaveWaitlist'])->whereNumber('id');
+        Route::get('orders', [\App\Http\Controllers\Api\MemberExperienceController::class, 'orders']);
+        Route::get('loyalty', [\App\Http\Controllers\Api\MemberExperienceController::class, 'loyalty']);
+        Route::get('preferences', [\App\Http\Controllers\Api\MemberExperienceController::class, 'preferences']);
+        Route::put('preferences', [\App\Http\Controllers\Api\MemberExperienceController::class, 'savePreferences']);
+        Route::get('privacy', [\App\Http\Controllers\Api\MemberExperienceController::class, 'privacy']);
+        Route::post('privacy/accept', [\App\Http\Controllers\Api\MemberExperienceController::class, 'acceptPrivacy']);
+        Route::get('export', [\App\Http\Controllers\Api\MemberExperienceController::class, 'export'])->middleware('throttle:6,1');
     });
 });
 
 // The phone apps (stock count, owner, staff): a person signs in with their Back Office email and password and gets a bearer token for one app.
 Route::prefix('v1/app')->group(function () {
     Route::post('auth/login', [AppAuthController::class, 'login'])->middleware('throttle:20,1');
+    Route::post('device/register', [AppAuthController::class, 'registerDevice'])->middleware('throttle:10,1');
     Route::middleware(['throttle:240,1', 'user.token'])->group(function () {
         Route::get('auth/me', [AppAuthController::class, 'me']);
         Route::post('auth/logout', [AppAuthController::class, 'logout']);
@@ -134,6 +151,10 @@ Route::prefix('v1/app')->group(function () {
         Route::post('leave/{id}/cancel', [StaffAppController::class, 'cancelLeave'])->whereNumber('id');
         Route::get('notifications', [StaffAppController::class, 'notifications']);
         Route::post('notifications/read', [StaffAppController::class, 'markRead']);
+    });
+    Route::middleware(['throttle:240,1', 'user.token:control', 'licensed:owner_app'])->prefix('control')->group(function () {
+        Route::get('live', [\App\Http\Controllers\Api\ControlAppController::class, 'live']);
+        Route::get('events', [\App\Http\Controllers\Api\ControlAppController::class, 'events']);
     });
     Route::middleware(['throttle:240,1', 'user.token:owner', 'licensed:owner_app'])->prefix('owner')->group(function () {
         Route::get('summary', [OwnerAppController::class, 'summary']);

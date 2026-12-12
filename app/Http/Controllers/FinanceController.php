@@ -66,10 +66,32 @@ class FinanceController extends Controller
     public function record(Request $r, FinancialAccount $account)
     {
         return $this->guard(function () use ($r, $account) {
-            $this->svc->record($r->user(), $account->id, (string) $r->input('type'), $r->input('amount'), $r->input('reference'), $r->input('reason'));
+            $e = $this->svc->record($r->user(), $account->id, (string) $r->input('type'), $r->input('amount'), $r->input('reference'), $r->input('reason'));
+            $r->file('slip') && app(\App\Services\CashHandlingService::class)->attach($r->user(), $e, $r->file('slip'));
 
             return redirect()->route('finance.account', $account)->with('ok', 'Recorded.');
         });
+    }
+
+    /** Take money out of a safe: top up petty cash, bank it, pay for something, or another reason. */
+    public function safeWithdraw(Request $r, FinancialAccount $account)
+    {
+        return $this->guard(function () use ($r, $account) {
+            app(\App\Services\CashHandlingService::class)->withdraw($r->user(), $account, (string) $r->input('purpose'), $r->input('amount'), $r->filled('to') ? (int) $r->input('to') : null,
+                $r->filled('category') ? (int) $r->input('category') : null, $r->input('payee'), $r->input('reference'), $r->input('reason'), $r->file('slip'));
+
+            return redirect()->route('finance.account', $account)->with('ok', 'Money taken out of the safe.');
+        });
+    }
+
+    /** A banking slip or voucher kept against an entry. */
+    public function document(Request $r, \App\Models\AccountEntryDocument $doc)
+    {
+        $entry = AccountEntry::findOrFail($doc->account_entry_id);
+        abort_unless($this->svc->canSee($r->user(), FinancialAccount::findOrFail($entry->financial_account_id)), 403);
+        abort_unless(\Illuminate\Support\Facades\Storage::disk('local')->exists($doc->path), 404);
+
+        return \Illuminate\Support\Facades\Storage::disk('local')->response($doc->path, $doc->original_name, ['Content-Type' => $doc->mime, 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function transfer(Request $r, FinancialAccount $account)

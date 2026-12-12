@@ -263,6 +263,66 @@ class LoyaltyService
             }
         }
 
+        $t = $this->accrueTickets();
+        $r['posted'] += $t['posted'];
+        $r['skipped'] += $t['skipped'];
+
+        return $r;
+    }
+
+    /**
+     * Points for online ticket purchases, the same way sales earn: on what was actually paid (points used are not paid money), at the tier rate, and taken back when the order is refunded.
+     *
+     * @return array{posted: int, skipped: int}
+     */
+    public function accrueTickets(): array
+    {
+        $r = ['posted' => 0, 'skipped' => 0];
+        if (! LoyaltyRule::exists()) {
+            return $r;
+        }
+        $cust = app(CustomerService::class);
+        $orders = DB::table('ticket_orders')->whereNotNull('customer_id')->whereIn('status', ['paid', 'late_paid', 'refunded'])->orderBy('id')->get(['id', 'site_id', 'customer_id', 'status', 'total_cents', 'method', 'paid_at', 'created_at']);
+        foreach ($orders as $o) {
+            $c = $cust->resolve((int) $o->customer_id);
+            $acct = $c ? LoyaltyAccount::where('customer_id', $c->id)->first() : null;
+            $day = substr((string) ($o->paid_at ?: $o->created_at), 0, 10);
+            $rule = $this->ruleOn($day);
+            if (! $acct || $acct->status !== 'active' || ! $rule || $day < $acct->enrolled_on->toDateString()) {
+                $r['skipped']++;
+
+                continue;
+            }
+            $excluded = false;
+            foreach ((array) $rule->exclude_methods as $x) {
+                if ($x !== '' && str_contains(strtolower((string) $o->method), $x)) {
+                    $excluded = true;
+                }
+            }
+            $eligible = in_array($o->status, ['paid', 'late_paid'], true) && ! $excluded ? max(0, (int) $o->total_cents) : 0;
+            $prior = LoyaltyLedger::where('loyalty_account_id', $acct->id)->where(fn ($q) => $q->where('source_key', 'ticket:'.$o->id)->orWhere('source_key', 'like', 'ticket:'.$o->id.'#%'))->orderBy('id')->get();
+            $mult = 100;
+            if ($prior->isNotEmpty() && preg_match('/^x(\d+)$/', (string) $prior->first()->reference, $m)) {
+                $mult = (int) $m[1];
+            } elseif ($prior->isEmpty()) {
+                $mult = $this->tierFor($acct->id, $day)['multiplier_pct'] ?? 100;
+            }
+            $target = intdiv(intdiv($eligible, max(1, (int) $rule->earn_unit_cents)) * (int) $rule->points_per_unit * $mult, 100);
+            $delta = $target - (int) $prior->sum('points');
+            if ($delta === 0) {
+                continue;
+            }
+            $n = $prior->count();
+            try {
+                LoyaltyLedger::create(['loyalty_account_id' => $acct->id, 'type' => $delta > 0 ? 'earn' : 'reversal', 'points' => $delta, 'site_id' => $o->site_id, 'source_key' => 'ticket:'.$o->id.($n ? '#'.($n + 1) : ''),
+                    'expires_on' => $delta > 0 && $rule->expiry_months ? Carbon::parse($day)->addMonths($rule->expiry_months)->toDateString() : null, 'reference' => $n ? ($prior->first()->reference ?? 'x'.$mult) : 'x'.$mult,
+                    'reason' => $delta > 0 ? 'Ticket purchase' : 'Ticket order refunded']);
+                $r['posted']++;
+            } catch (UniqueConstraintViolationException) {
+                // a parallel run did it
+            }
+        }
+
         return $r;
     }
 

@@ -31,57 +31,6 @@ class FloorController extends Controller
         return Site::where('is_active', true)->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))->orderBy('code')->get();
     }
 
-    public function plan(Request $r)
-    {
-        $u = $r->user();
-        $sites = $this->sites($r);
-        $site = $sites->firstWhere('id', (int) $r->input('site_id')) ?? $sites->first();
-        $site && \App\Services\FloorMirror::ensure($site);
-        $venues = $site ? Venue::where('site_id', $site->id)->where('is_active', true)->orderBy('name')->get() : collect();
-        $venue = $venues->firstWhere('id', (int) $r->input('venue_id')) ?? $venues->first();
-        $locked = \App\Services\FloorMirror::locked($venue);
-        $tz = $site?->timezone ?: config('app.timezone');
-        $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $r->input('date')) ? $r->input('date') : now($tz)->format('Y-m-d');
-        $time = preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string) $r->input('time')) ? $r->input('time') : now($tz)->format('H:i');
-        $edit = $r->input('mode') === 'edit' && $u->allows('bookings.setup') && ! $locked;
-        $at = BookingService::when($site?->id ?? 0, $date, $time);
-
-        return view('banqueting.floor', ['locked' => $locked, 'sites' => $sites, 'site' => $site, 'venues' => $venues, 'venue' => $venue, 'date' => $date, 'time' => $time, 'edit' => $edit, 'canSetup' => $u->allows('bookings.setup'), 'can' => $u->allows('bookings.manage'),
-            'tables' => $venue ? $this->floor->snapshot($u, $venue, $at) : [], 'all' => $venue ? VenueTable::where('venue_id', $venue->id)->orderBy('label')->get() : collect(), 'shapes' => FloorPlanService::SHAPES,
-            'times' => collect(range(8 * 2, 23 * 2 + 1))->map(fn ($i) => sprintf('%02d:%02d', intdiv($i, 2), ($i % 2) * 30))->all()]);
-    }
-
-    public function tableSave(Request $r)
-    {
-        return $this->guard(function () use ($r) {
-            $this->floor->saveTable($r->user(), $r->filled('id') ? VenueTable::findOrFail($r->input('id')) : null, $r->all() + ['is_active' => $r->boolean('is_active', true)]);
-
-            return back()->with('ok', 'Table saved.');
-        });
-    }
-
-    public function tableMove(Request $r, VenueTable $table)
-    {
-        try {
-            $this->floor->moveTable($r->user(), $table, $r->input('x'), $r->input('y'));
-
-            return response()->json(['ok' => true]);
-        } catch (ValidationException $e) {
-            return response()->json(['error' => collect($e->errors())->flatten()->first()], 422);
-        } catch (ApiError $e) {
-            return response()->json(['error' => $e->getMessage()], $e->status);
-        }
-    }
-
-    public function tableDelete(Request $r, VenueTable $table)
-    {
-        return $this->guard(function () use ($r, $table) {
-            $this->floor->deleteTable($r->user(), $table);
-
-            return back()->with('ok', 'Table removed.');
-        });
-    }
-
     public function assign(Request $r, Reservation $reservation)
     {
         return $this->guard(function () use ($r, $reservation) {

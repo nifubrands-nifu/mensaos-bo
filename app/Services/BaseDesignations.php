@@ -21,20 +21,20 @@ class BaseDesignations
 
     /** The till's advanced menu, in the sections the till shows. Section => id => label (ids are the till's own button ids). */
     public const MENU_SECTIONS = [
-        'Team' => ['team.personal_page' => 'Personal page', 'team.messages' => 'Messages'],
+        'Team' => ['team.personal_page' => 'Personal page', 'team.messages' => 'Messages', 'team.clocking' => 'Clocking (clock in and out)'],
         'Guests' => ['guests.host' => 'Host stand (hostess module)', 'guests.banquets' => 'Banquets and reservations', 'guests.guest_list' => 'Guest list', 'guests.companies' => 'List of companies',
             'guests.credit' => 'Credit accounts', 'guests.delco_orders' => 'Delco orders'],
         'Service' => ['service.quick_receipt' => 'Quick service', 'service.table_assign' => 'Assign tables to waiters', 'service.out_of_stock' => 'Out-of-stock list', 'service.reports' => 'Reports',
             'service.event_tickets' => 'Event tickets', 'service.kitchen' => 'Kitchen screen', 'service.storage_control' => 'Storage control', 'service.dispatch' => 'Dispatch screen', 'service.status_board' => 'Order status board',
             'service.floor_layout' => 'Floor layout', 'service.barcodes' => 'Barcodes', 'service.notices' => 'Announcements'],
         'Payment' => ['cash.open_till' => 'Open till shift', 'cash.close_till' => 'Close till shift', 'cash.deposit' => 'Deposit', 'cash.withdraw' => 'Withdraw', 'cash.closed_orders' => 'Closed orders',
-            'cash.open_orders' => 'Open orders', 'cash.tabs' => 'Tabs', 'cash.x_report' => 'X report', 'cash.no_sale' => 'No sale', 'cash.change_cashier' => 'Change cashier', 'cash.product_return' => 'Refund', 'cash.house_accounts' => 'House accounts'],
+            'cash.open_orders' => 'Open orders', 'cash.tabs' => 'Tabs', 'cash.x_report' => 'X report', 'cash.no_sale' => 'No sale', 'cash.change_cashier' => 'Change cashier', 'cash.product_return' => 'Refund', 'cash.house_accounts' => 'House accounts', 'cash.pending_settlement' => 'Pending settlement', 'cash.pending_settlement' => 'Pending settlement'],
         'Bottom bar' => ['nav.orders' => 'Orders', 'nav.plugins' => 'Plugins', 'nav.templates' => 'Print templates', 'nav.tools' => 'Tools'],
     ];
 
     /** Every button a designation may be limited to. id => label. */
     public const MENU = [
-        'team.personal_page' => 'Personal page', 'team.messages' => 'Messages',
+        'team.personal_page' => 'Personal page', 'team.messages' => 'Messages', 'team.clocking' => 'Clocking (clock in and out)',
         'nav.orders' => 'Orders', 'nav.plugins' => 'Plugins', 'nav.templates' => 'Print templates', 'nav.tools' => 'Tools',
         'guests.host' => 'Host stand (hostess module)', 'guests.banquets' => 'Banquets and reservations', 'guests.guest_list' => 'Guest list', 'guests.companies' => 'List of companies',
         'guests.credit' => 'Credit accounts', 'guests.delco_orders' => 'Delco orders',
@@ -43,11 +43,11 @@ class BaseDesignations
         'service.floor_layout' => 'Floor layout', 'service.barcodes' => 'Barcodes', 'service.notices' => 'Announcements',
         'cash.open_till' => 'Open till shift', 'cash.close_till' => 'Close till shift', 'cash.deposit' => 'Deposit', 'cash.withdraw' => 'Withdraw', 'cash.closed_orders' => 'Closed orders',
         'cash.open_orders' => 'Open orders', 'cash.tabs' => 'Tabs', 'cash.x_report' => 'X report', 'cash.no_sale' => 'No sale', 'cash.change_cashier' => 'Change cashier',
-        'cash.product_return' => 'Refund', 'cash.house_accounts' => 'House accounts',
+        'cash.product_return' => 'Refund', 'cash.house_accounts' => 'House accounts', 'cash.pending_settlement' => 'Pending settlement',
     ];
 
     /** The till right each button also needs (a button shows only when it is in the menu AND the person holds the right). Mirrors the till's dashboard actions. */
-    public const MENU_NEEDS = ['guests.banquets' => 'RESERVATION_MANAGE', 'guests.host' => 'RESERVATION_MANAGE', 'guests.credit' => 'RESERVATION_MANAGE', 'guests.delco_orders' => 'DELIVERY_MANAGE', 'service.event_tickets' => 'PAYMENT_TAKE', 'service.table_assign' => 'TABLE_ASSIGN', 'service.floor_layout' => 'FLOOR_LAYOUT', 'service.quick_receipt' => 'ORDER_QUICK', 'service.reports' => 'REPORTS_VIEW', 'service.barcodes' => 'BARCODE_MANAGE', 'service.notices' => 'NOTICE_MANAGE', 'service.kitchen' => 'KITCHEN_VIEW', 'service.storage_control' => 'KITCHEN_VIEW', 'service.dispatch' => 'KITCHEN_VIEW', 'service.status_board' => 'KITCHEN_VIEW', 'cash.open_till' => 'CASH_OPEN_TILL', 'cash.house_accounts' => 'HOUSE_ACCOUNT_MANAGE', 'cash.close_till' => 'CASH_CLOSE_TILL', 'cash.deposit' => 'CASH_MOVEMENT', 'cash.withdraw' => 'CASH_MOVEMENT', 'cash.x_report' => 'REPORTS_VIEW', 'cash.no_sale' => 'CASH_NO_SALE', 'cash.change_cashier' => 'CASH_CHANGE_CASHIER', 'cash.product_return' => 'REFUND', 'nav.plugins' => 'PLUGIN_MANAGE', 'nav.templates' => 'TEMPLATE_MANAGE', 'nav.tools' => 'DEVICE_MANAGE'];
+    public const MENU_NEEDS = ['cash.x_report' => 'X_REPORT_PRINT', 'guests.banquets' => 'RESERVATION_MANAGE', 'guests.host' => 'RESERVATION_MANAGE', 'guests.credit' => 'RESERVATION_MANAGE', 'guests.delco_orders' => 'DELIVERY_MANAGE', 'service.event_tickets' => 'PAYMENT_TAKE', 'service.table_assign' => 'TABLE_ASSIGN', 'service.floor_layout' => 'FLOOR_LAYOUT', 'service.quick_receipt' => 'ORDER_QUICK', 'service.reports' => 'REPORTS_VIEW', 'service.barcodes' => 'BARCODE_MANAGE', 'service.notices' => 'NOTICE_MANAGE', 'service.kitchen' => 'KITCHEN_VIEW', 'service.storage_control' => 'KITCHEN_VIEW', 'service.dispatch' => 'KITCHEN_VIEW', 'service.status_board' => 'KITCHEN_VIEW', 'cash.open_till' => 'CASH_OPEN_TILL', 'cash.house_accounts' => 'HOUSE_ACCOUNT_MANAGE', 'cash.close_till' => 'CASH_CLOSE_TILL', 'cash.deposit' => 'CASH_MOVEMENT', 'cash.withdraw' => 'CASH_MOVEMENT', 'cash.x_report' => 'REPORTS_VIEW', 'cash.no_sale' => 'CASH_NO_SALE', 'cash.change_cashier' => 'CASH_CHANGE_CASHIER', 'cash.product_return' => 'REFUND', 'nav.plugins' => 'PLUGIN_MANAGE', 'nav.templates' => 'TEMPLATE_MANAGE', 'nav.tools' => 'DEVICE_MANAGE'];
 
     private const WAITER = ['F_CHO', 'F_CGC', 'F_CLOR', 'ORDER_SPLIT', 'ORDER_QUICK'];   // takes orders; the cashier settles the bills
 
@@ -56,19 +56,19 @@ class BaseDesignations
 
     private const HOSTESS = ['RESERVATION_MANAGE', 'TABLE_ASSIGN', 'GUEST_MANAGE', 'F_CGC', 'F_CLOR'];
 
-    private const SUPERVISOR = ['F_CHO', 'F_COW', 'F_CMP', 'F_AOT', 'F_OMO', 'F_CGC', 'F_DP', 'F_CLOR', 'F_CCB', 'F_ID', 'F_STRN', 'ORDER_SPLIT', 'ORDER_QUICK', 'ORDER_VOID', 'ORDER_MERGE', 'BILL_REPRINT', 'PAYMENT_TAKE', 'PAYMENT_CANCEL',
+    private const SUPERVISOR = ['F_CHO', 'F_COW', 'F_CMP', 'F_AOT', 'TEAM_VIEW_ALL', 'F_OMO', 'F_CGC', 'F_DP', 'F_CLOR', 'F_CCB', 'F_ID', 'F_STRN', 'ORDER_SPLIT', 'ORDER_QUICK', 'ORDER_VOID', 'ORDER_MERGE', 'BILL_REPRINT', 'PAYMENT_TAKE', 'PAYMENT_CANCEL',
         'PAYMENT_CLOSED_ORDER_VIEW', 'CASH_OPEN_TILL', 'CASH_CLOSE_TILL', 'CASH_MOVEMENT', 'CASH_NO_SALE', 'CASH_CHANGE_CASHIER', 'SHIFT_CARRY_ORDERS', 'REPORTS_VIEW', 'HOUSE_ACCOUNT_CHARGE', 'CREDIT_CHARGE',
-        'RESERVATION_MANAGE', 'TABLE_ASSIGN', 'GUEST_MANAGE', 'KITCHEN_VIEW', 'ATTENDANCE_VIEW', 'ATTENDANCE_EDIT', 'CLOSED_ORDER_CUSTOMER_VIEW', 'DELIVERY_MANAGE', 'DELIVERY_ORDER_CREATE', 'DELIVERY_ORDER_EDIT'];
+        'TILL_SUMMARY_VIEW', 'X_REPORT_PRINT', 'RESERVATION_MANAGE', 'TABLE_ASSIGN', 'GUEST_MANAGE', 'KITCHEN_VIEW', 'ATTENDANCE_VIEW', 'ATTENDANCE_EDIT', 'CLOSED_ORDER_CUSTOMER_VIEW', 'DELIVERY_MANAGE', 'DELIVERY_ORDER_CREATE', 'DELIVERY_ORDER_EDIT'];
 
     /** @return array<string, array{name: string, code: string, pos_role: string, rights: list<string>|null, home: string, menu: list<string>|null}> null rights = every permission */
     public static function definitions(): array
     {
-        $personal = ['team.personal_page', 'team.messages'];
+        $personal = ['team.personal_page', 'team.messages', 'team.clocking'];
 
         return [
             'waiter' => ['name' => 'Waiter', 'code' => 'waiter', 'pos_role' => 'server', 'rights' => self::WAITER, 'home' => 'orders', 'menu' => array_merge($personal, ['nav.orders'])],
             'cashier' => ['name' => 'Cashier', 'code' => 'cashier', 'pos_role' => 'server', 'rights' => self::CASHIER, 'home' => 'orders',
-                'menu' => array_merge($personal, ['nav.orders', 'service.quick_receipt', 'service.reports', 'cash.open_till', 'cash.close_till', 'cash.deposit', 'cash.withdraw', 'cash.closed_orders', 'cash.open_orders', 'cash.tabs', 'cash.x_report', 'cash.no_sale', 'cash.change_cashier', 'cash.product_return', 'cash.house_accounts'])],
+                'menu' => array_merge($personal, ['nav.orders', 'service.quick_receipt', 'service.reports', 'cash.open_till', 'cash.close_till', 'cash.deposit', 'cash.withdraw', 'cash.closed_orders', 'cash.open_orders', 'cash.tabs', 'cash.x_report', 'cash.no_sale', 'cash.change_cashier', 'cash.product_return', 'cash.house_accounts', 'cash.pending_settlement'])],
             'hostess' => ['name' => 'Host/Hostess', 'code' => 'hostess', 'pos_role' => 'server', 'rights' => self::HOSTESS, 'home' => 'host', 'menu' => array_merge($personal, ['guests.host'])],
             'supervisor' => ['name' => 'Supervisor', 'code' => 'supervisor', 'pos_role' => 'server', 'rights' => self::SUPERVISOR, 'home' => 'menu', 'menu' => null],
             'manager' => ['name' => 'Manager', 'code' => 'manager', 'pos_role' => 'manager', 'rights' => null, 'home' => 'menu', 'menu' => null],

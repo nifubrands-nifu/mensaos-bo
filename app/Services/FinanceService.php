@@ -223,13 +223,14 @@ class FinanceService
                 $e = AccountEntry::findOrFail($entryId);
                 $a = $this->lock($e->financial_account_id);
                 $this->mine($by, $a);
-                if (! in_array($e->type, ['deposit', 'withdrawal'], true)) {
-                    throw new ApiError('Only deposits and withdrawals can be reversed here.', 'BAD_STATE', 409);
+                if (! in_array($e->type, ['deposit', 'withdrawal', 'shift_deposit', 'safe_payment'], true)) {
+                    throw new ApiError('Only deposits, withdrawals, shift cash placements and safe payments can be reversed here.', 'BAD_STATE', 409);
                 }
                 if (AccountEntry::where('reverses_id', $e->id)->exists()) {
                     throw new ApiError('That entry was already reversed.', 'BAD_STATE', 409);
                 }
                 $r = $this->post($a, -$e->amount_cents, 'reversal', $by, ['reverses_id' => $e->id, 'reason' => mb_substr(trim($reason), 0, 255), 'ref_type' => 'account_entry', 'ref_id' => $e->id]);
+                $e->type === 'shift_deposit' && \App\Models\ShiftCashPlacement::where('account_entry_id', $e->id)->update(['reversed_at' => now()]);
                 Audit::record('account.reverse', 'financial_account', $a->id, ['entry' => $e->id, 'amount_cents' => $e->amount_cents], ['reversal' => $r->id], $reason, $a->site_id);
 
                 return $r;

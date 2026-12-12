@@ -52,7 +52,7 @@ table.dataTable th.dt-right,table.dataTable td.dt-right,table.dataTable th.n,tab
 <div class="shell" id="shell">
 <aside class="side" id="side">
  <div class="brand">@if(\App\Services\BrandingService::get('bo'))<img src="{{ route('brand.logo','bo') }}" alt="Back Office" style="max-width:190px;max-height:48px;display:block;background:#fff;border-radius:6px;padding:3px">@else<img class="mensa" src="{{ asset('brand/logo-horizontal-dark.png') }}" alt="MensaOS Back Office">@endif</div>
- <details class="sec" {{ request()->routeIs('dashboard') ? 'open' : '' }}><summary><span class="ic">◧</span>Overview</summary><div class="sub"><a class="{{ request()->routeIs('dashboard') ? 'on' : '' }}" href="{{ route('dashboard') }}">Business overview</a></div></details>
+ <details class="sec" {{ request()->routeIs('dashboard', 'business.indicators', 'business.labour') ? 'open' : '' }}><summary><span class="ic">◧</span>Business</summary><div class="sub"><a class="{{ request()->routeIs('business.indicators') ? 'on' : '' }}" href="{{ route('business.indicators') }}">Business indicators</a><a class="{{ request()->routeIs('dashboard') ? 'on' : '' }}" href="{{ route('dashboard') }}">Business overview</a>@if($u->allows('purchasing.view'))<a href="{{ route('inventory.dashboard') }}">Inventory overview</a>@endif @if($u->allows('sales.view'))<a href="{{ route('mdash.show','sales') }}">Sales overview</a>@endif @if($u->allows('hr.view'))<a class="{{ request()->routeIs('business.labour') ? 'on' : '' }}" href="{{ route('business.labour') }}">Labour overview</a>@endif</div></details>
  @php($tree = collect(\App\Support\Modules::tree($u))->keyBy('key'))
  @php($mod = fn ($k) => $tree[$k] ?? null)
  {{-- Seven module sections, shut until one is opened (opening one shuts the others), then Administration --}}
@@ -63,6 +63,8 @@ table.dataTable th.dt-right,table.dataTable td.dt-right,table.dataTable th.n,tab
    <a class="{{ request()->routeIs('sales.reports', 'sales.report') ? 'on' : '' }}" href="{{ route('sales.reports') }}">Quick reports</a>
    <a class="{{ request()->routeIs('house.*') ? 'on' : '' }}" href="{{ route('house.index') }}">House accounts</a>
    @if($u->allows('sales.reprocess'))<a class="{{ request()->routeIs('sales.reprocess*') ? 'on' : '' }}" href="{{ route('sales.reprocess') }}">Reprocess by shift</a>@endif
+   @if($u->allows('config.view'))<a class="{{ request()->routeIs('kitchen.routing*') ? 'on' : '' }}" href="{{ route('kitchen.routing') }}">Kitchen routing</a>@endif
+   @if($u->allows('config.view'))<a class="{{ request()->routeIs('taxes.*') || (request()->routeIs('config.*') && in_array(request()->route('entity'), ['tax','service_fee'])) ? 'on' : '' }}" href="{{ route('taxes.setup') }}">Taxes &amp; levies</a>@endif
    @if($u->allows('config.view'))<details class="grp" {{ request()->routeIs('config.*') && ! in_array(request()->route('entity'), ['category','item']) || request()->routeIs('prices.*') ? 'open' : '' }}><summary>Menu &amp; price setup</summary>
    @foreach(collect(config('entities'))->reject(fn($d) => $d['hidden'] ?? false)->filter(fn($d) => ($d['group'] ?? 'sale') === 'sale') as $k => $d)<a class="{{ request()->route('entity') === $k ? 'on' : '' }}" href="{{ route('config.index', $k) }}">{{ $d['label'] }}</a>@endforeach
    <a class="{{ request()->routeIs('prices.schedule') ? 'on' : '' }}" href="{{ route('prices.schedule') }}">Price schedule</a></details>@endif
@@ -71,7 +73,7 @@ table.dataTable th.dt-right,table.dataTable td.dt-right,table.dataTable th.n,tab
    <a class="{{ request()->routeIs('online.menu*') ? 'on' : '' }}" href="{{ route('online.menus') }}">Web menus</a>
    <a class="{{ request()->routeIs('online.zone*') ? 'on' : '' }}" href="{{ route('online.zones') }}">Delivery zones</a>
    <a class="{{ request()->routeIs('online.orders', 'online.order.*') ? 'on' : '' }}" href="{{ route('online.orders') }}">Online orders</a></details>@endif</div></details>@endif
- @if($m = $mod('purchase'))<details class="sec" {{ $m['open'] ? 'open' : '' }}><summary><span class="ic">{{ $m['icon'] }}</span>Purchase Manager</summary><div class="sub"><a class="{{ request()->routeIs('mdash.show') && request()->route('module') === 'purchase' ? 'on' : '' }}" href="{{ route('mdash.show','purchase') }}">▮ Dashboard &amp; analytics</a>
+ @if($m = $mod('purchase'))<details class="sec" {{ $m['open'] ? 'open' : '' }}><summary><span class="ic">{{ $m['icon'] }}</span>Purchase Manager</summary><div class="sub"><a class="{{ request()->routeIs('business.purchase') ? 'on' : '' }}" href="{{ route('business.purchase') }}">Purchase process</a><a class="{{ request()->routeIs('mdash.show') && request()->route('module') === 'purchase' ? 'on' : '' }}" href="{{ route('mdash.show','purchase') }}">▮ Dashboard &amp; analytics</a>
    @foreach($m['groups'] as $g)<details class="grp" {{ $g['open'] ? 'open' : '' }}><summary>{{ $g['label'] }}</summary>@foreach($g['items'] as $it)<a class="{{ $it['on'] ? 'on' : '' }}" href="{{ $it['url'] }}">{{ $it['label'] }}</a>@endforeach</details>@endforeach</div></details>@endif
  @if($m = $mod('inventory'))@php($m2 = $mod('stocklist'))<details class="sec" {{ $m['open'] || ($m2 && $m2['open']) ? 'open' : '' }}><summary><span class="ic">{{ $m['icon'] }}</span>Inventory</summary><div class="sub"><a class="{{ request()->routeIs('inventory.dashboard') ? 'on' : '' }}" href="{{ route('inventory.dashboard') }}">▮ Dashboard &amp; analytics</a>
    @foreach(array_filter([$m, $m2]) as $mm)@foreach($mm['groups'] as $g)<details class="grp" {{ $g['open'] ? 'open' : '' }}><summary>{{ $mm['key'] === 'stocklist' ? 'Stocklist: ' : '' }}{{ $g['label'] }}</summary>@foreach($g['items'] as $it)<a class="{{ $it['on'] ? 'on' : '' }}" href="{{ $it['url'] }}">{{ $it['label'] }}</a>@endforeach</details>@endforeach @endforeach</div></details>@endif
@@ -87,6 +89,8 @@ table.dataTable th.dt-right,table.dataTable td.dt-right,table.dataTable th.n,tab
    <a class="{{ request()->routeIs('leave.*') ? 'on' : '' }}" href="{{ route('leave.index') }}">Leave</a>
    @if($u->allows('hr.documents'))<a class="{{ request()->routeIs('hr.compliance*') ? 'on' : '' }}" href="{{ route('hr.compliance') }}">Certificates &amp; tests</a>@endif
    <a class="{{ request()->routeIs('roster.*') ? 'on' : '' }}" href="{{ route('roster.week') }}">Rota</a>
+   <a class="{{ request()->routeIs('time.live') ? 'on' : '' }}" href="{{ route('time.live') }}">Live attendance</a>
+   <a class="{{ request()->routeIs('hr.teams*') ? 'on' : '' }}" href="{{ route('hr.teams') }}">Waiter teams</a>
    @if($u->allows('hr.manage'))<a class="{{ request()->routeIs('sops.*') ? 'on' : '' }}" href="{{ route('sops.index') }}">Procedures (SOPs)</a>@endif
    @if($u->allows('tasks.manage'))<a class="{{ request()->routeIs('tasks.board', 'tasks.create', 'tasks.check') ? 'on' : '' }}" href="{{ route('tasks.board') }}">Tasks</a>
    <a class="{{ request()->routeIs('tasks.templates', 'tasks.template.*') ? 'on' : '' }}" href="{{ route('tasks.templates') }}">Task templates</a>
@@ -119,6 +123,7 @@ table.dataTable th.dt-right,table.dataTable td.dt-right,table.dataTable th.n,tab
    <a class="{{ request()->routeIs('loyalty.categories*') ? 'on' : '' }}" href="{{ route('loyalty.categories') }}">Guest categories</a>
    <a class="{{ request()->routeIs('loyalty.messages*', 'loyalty.eceipt*', 'loyalty.webhooks*') ? 'on' : '' }}" href="{{ route('loyalty.messages') }}">Guest messaging</a>
    <a class="{{ request()->routeIs('loyalty.chains*') ? 'on' : '' }}" href="{{ route('loyalty.chains') }}">Chains</a>
+   <a class="{{ request()->routeIs('loyalty.audience*') ? 'on' : '' }}" href="{{ route('loyalty.audience') }}">Marketing audience</a>
    <a class="{{ request()->routeIs('loyalty.reports*') ? 'on' : '' }}" href="{{ route('loyalty.reports') }}">Loyalty reports</a>
    @if($u->allows('settings.manage'))<a class="{{ request()->routeIs('loyalty.options*') ? 'on' : '' }}" href="{{ route('loyalty.options') }}">Programme options</a>@endif
    <a class="{{ request()->routeIs('programs.voucher*') ? 'on' : '' }}" href="{{ route('programs.vouchers') }}">Vouchers</a>
@@ -127,7 +132,6 @@ table.dataTable th.dt-right,table.dataTable td.dt-right,table.dataTable th.n,tab
    <a class="{{ request()->routeIs('bq.calendar') ? 'on' : '' }}" href="{{ route('bq.calendar') }}">Calendar</a>
    <a class="{{ request()->routeIs('bq.reservations', 'bq.reservation') ? 'on' : '' }}" href="{{ route('bq.reservations') }}">Reservations</a>
    <a class="{{ request()->routeIs('bq.timeline') ? 'on' : '' }}" href="{{ route('bq.timeline') }}">Timeline</a>
-   <a class="{{ request()->routeIs('bq.floor') ? 'on' : '' }}" href="{{ route('bq.floor') }}">Floor plan</a>
    <a class="{{ request()->routeIs('bq.waitlist') ? 'on' : '' }}" href="{{ route('bq.waitlist') }}">Waitlist</a>
    <a class="{{ request()->routeIs('bq.analytics') ? 'on' : '' }}" href="{{ route('bq.analytics') }}">Reservation analytics</a>
    <a class="{{ request()->routeIs('bq.activity') ? 'on' : '' }}" href="{{ route('bq.activity') }}">Reservation activity</a>

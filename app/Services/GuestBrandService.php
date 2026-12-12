@@ -94,6 +94,12 @@ class GuestBrandService
         return $css;
     }
 
+    /** [body stack, Google font family or null, heading stack] for a font key. */
+    public static function fontStack(string $font): array
+    {
+        return self::FONT_CSS[$font] ?? self::FONT_CSS['modern'];
+    }
+
     /** The font stylesheet link for the chosen font, or ''. */
     public static function fontLink(array $d): string
     {
@@ -131,7 +137,7 @@ class GuestBrandService
     public function store(User $by, string $type, int $ownerId, int $siteId, string $role, string $bytes, ?string $caption = null): BrandImage
     {
         $this->allow($by, $type, $siteId);
-        if (! in_array($role, self::ROLES, true) || ! in_array($type, ['site', 'website'], true)) {
+        if (! in_array($role, self::ROLES, true) || ! in_array($type, ['site', 'website', 'event'], true) || ($type === 'event' && $role !== 'cover')) {
             throw new ApiError('Unknown picture kind.', 'BAD_KIND', 422);
         }
         if ($bytes === '' || strlen($bytes) > self::MAX_BYTES) {
@@ -180,7 +186,11 @@ class GuestBrandService
 
     private function allow(User $by, string $type, int $siteId): void
     {
-        $perm = $type === 'site' ? 'bookings.setup' : 'config.edit';
+        $perm = match ($type) {
+            'site' => 'bookings.setup',
+            'event' => 'bookings.manage',
+            default => 'config.edit',
+        };
         if (! $by->allows($perm)) {
             throw new ApiError('You may not change how the guest pages look.', 'FORBIDDEN', 403);
         }

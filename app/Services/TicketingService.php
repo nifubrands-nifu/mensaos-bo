@@ -404,7 +404,12 @@ class TicketingService
         }
         Ticket::whereIn('ticket_order_id', $ids)->where('status', 'hold')->update(['status' => 'void']);
 
-        return TicketOrder::whereIn('id', $ids)->where('status', 'pending')->update(['status' => 'expired', 'failure' => 'Not paid in time.']);
+        $n = TicketOrder::whereIn('id', $ids)->where('status', 'pending')->update(['status' => 'expired', 'failure' => 'Not paid in time.']);
+        foreach (TicketOrder::whereIn('id', $ids)->where('status', 'expired')->where('points_redeemed', '>', 0)->get() as $o) {
+            app(TicketPaymentService::class)->returnPoints($o, 'Tickets not paid in time');   // points set aside for an order that was never paid come back
+        }
+
+        return $n;
     }
 
     /** Turn the public ticket page on or off for an event, and choose the account its online money is recorded in. */
@@ -425,6 +430,33 @@ class TicketingService
         Audit::record($on ? 'tickets.online_on' : 'tickets.online_off', 'event', $e->id, null, ['account' => $accountId], null, $e->site_id);
 
         return $e;
+    }
+
+    /** List the event on the public events page (needs the online ticket page to be on, so people can buy). */
+    public function setListing(User $by, Event $e, bool $public, ?string $summary): Event
+    {
+        $e = $this->eventFor($by, $e);
+        if ($public && ! ($e->is_ticketed && $e->online_sales)) {
+            throw new ApiError('Turn the online ticket page on first. Only events with tickets on sale online can be listed.', 'BAD_STATE', 409);
+        }
+        $e->update(['is_public' => $public, 'public_summary' => $summary !== null && trim($summary) !== '' ? mb_substr(trim($summary), 0, 300) : null]);
+        Audit::record($public ? 'tickets.listed' : 'tickets.unlisted', 'event', $e->id, null, null, null, $e->site_id);
+
+        return $e;
+    }
+
+    /** The picture shown with the event on the public list. */
+    public function setCover(User $by, Event $e, string $bytes): void
+    {
+        $e = $this->eventFor($by, $e);
+        app(GuestBrandService::class)->store($by, 'event', $e->id, $e->site_id, 'cover', $bytes);
+    }
+
+    public function removeCover(User $by, Event $e): void
+    {
+        $e = $this->eventFor($by, $e);
+        \App\Models\BrandImage::where('owner_type', 'event')->where('owner_id', $e->id)->delete();
+        Audit::record('tickets.cover_removed', 'event', $e->id, null, null, null, $e->site_id);
     }
 
     public function newCode(): string
@@ -474,6 +506,7 @@ class TicketingService
             $was = $o->status;
             $o->update(['status' => 'refunded', 'refund_reason' => $reason, 'refunded_at' => now(), 'refund_entry_id' => $refundEntry?->id]);
             Audit::record('tickets.refund', 'ticket_order', $o->id, ['status' => $was], ['status' => 'refunded'], $reason, $e->site_id);
+            app(TicketPaymentService::class)->returnPoints($o, 'Ticket order refunded');   // points used to pay for it go back to the member; points it earned are taken back by the next accrual
 
             return $o;
         });

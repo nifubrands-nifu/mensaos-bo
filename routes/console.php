@@ -177,6 +177,21 @@ Schedule::command('ar:run')->dailyAt('06:00')->withoutOverlapping()->onOneServer
 Schedule::call(fn () => app(\App\Services\ControlService::class)->scan(now()->subDays(2)->toDateString(), now()->toDateString()))->name('control-scan')->dailyAt('05:00')->withoutOverlapping()->onOneServer();
 
 // Move input VAT on older supplier invoices out of price differences into the input VAT account (safe to run again).
+// Finance follows the operation by itself: sales, stock, cash and bank entries, invoices, payroll, events and gift cards are posted to the books every minute.
+// Turn it off with the setting auto_post_books = 0 if a team prefers to post by hand from Accounting.
+Schedule::call(function () {
+    if (! (bool) \App\Models\Setting::get('auto_post_books', true)) {
+        return;
+    }
+    $by = \App\Models\User::where('role', 'owner')->where('is_active', true)->orderBy('id')->first();
+    if (! $by) {
+        return;
+    }
+    $res = app(\App\Services\PostingService::class)->sync($by);
+    \App\Models\Setting::put('gl_last_auto_post', now()->toDateTimeString());
+    \App\Models\Setting::put('gl_last_auto_post_errors', count($res['errors'] ?? []));
+})->name('books-auto-post')->everyMinute()->withoutOverlapping()->onOneServer();
+
 Artisan::command('ledger:vat-reclass', function (\App\Services\PostingService $p) {
     $this->info($p->reclassInputVat().' invoice(s) corrected.');
 })->purpose('Post input VAT on supplier invoices approved before VAT had its own account');
@@ -230,6 +245,12 @@ Artisan::command('loyalty:periodic', function (\App\Services\LoyaltyPeriodic $p)
     return $r['failed'] ? 1 : 0;
 })->purpose('Run campaign actions that are on a schedule: wallet top-ups and points zero-out');
 Schedule::command('loyalty:periodic')->hourly()->withoutOverlapping()->onOneServer();
+
+Artisan::command('loyalty:accrue', function (\App\Services\LoyaltyService $l) {
+    $r = $l->accrue();
+    $this->line("Points posted from sales: {$r['posted']}, skipped: {$r['skipped']}.");
+})->purpose('Credit loyalty points for every sale that belongs to a member, and correct points when a sale changes');
+Schedule::command('loyalty:accrue')->everyTenMinutes()->withoutOverlapping()->onOneServer();
 
 Artisan::command('loyalty:birthdays', function (\App\Services\BirthdayReminders $b) {
     $this->line('Birthday lists sent: '.$b->runDue());

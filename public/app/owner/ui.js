@@ -24,11 +24,28 @@ window.UI = (function () {
   class Offline extends Error {}
   function client(prefix, getToken, onExpired) {
     return async function api(method, path, body) {
-      const h = { Accept: 'application/json' }; const t = getToken(); if (t) h.Authorization = 'Bearer ' + t; if (body !== undefined) h['Content-Type'] = 'application/json';
+      const h = { Accept: 'application/json' }; const dv = device(); if (dv) h['X-App-Device'] = dv; const t = getToken(); if (t) h.Authorization = 'Bearer ' + t; if (body !== undefined) h['Content-Type'] = 'application/json';
       let res; try { res = await fetch(prefix + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }); } catch (e) { throw new Offline('offline'); }
       let j = null; try { j = await res.json(); } catch (e) { /* not json */ }
       if (res.status === 401 && t && j && j.code === 'TOKEN_INVALID') onExpired('Please sign in again.');
+      if (j && (j.code === 'DEVICE_REVOKED' || j.code === 'DEVICE_NOT_REGISTERED')) { forgetDevice(); if (t) onExpired('This device has been removed. Set it up again.'); }
       return { status: res.status, ok: !!(j && j.ok), j: j || { ok: false, error: 'The server answered with something unexpected.' } };
+    };
+  }
+  // ---- device set-up: a phone must be registered (a manager adds it in the Back Office and gives a code) before anyone can sign in on it
+  const APP = ((location.pathname.match(/\/app\/([a-z]+)/) || [])[1]) || 'app';
+  const device = () => ls.get('device.' + APP, '');
+  const forgetDevice = () => ls.del('device.' + APP);
+  /** Shown instead of the sign-in page until this phone has been set up. done() runs when it has. */
+  function registerView(done) {
+    $('#bar').innerHTML = ''; $('#tabs').innerHTML = '';
+    $('#view').innerHTML = `<div class="login"><img src="mark.png" alt=""><h1>Set up this device</h1><p class="sub">A manager must add this phone in the Back Office (Phone apps) first. Type the setup code they give you. It works once.</p>
+      <label>Setup code</label><input id="dc" autocomplete="off" autocapitalize="characters" spellcheck="false"><label>Name for this phone</label><input id="dn" maxlength="80" placeholder="Optional"><button class="btn" id="dgo">Set up this device</button><div id="de" class="err"></div></div>`;
+    $('#dgo').onclick = async () => {
+      $('#de').textContent = ''; let res, j;
+      try { res = await fetch('/api/v1/app/device/register', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ app: APP, code: $('#dc').value.trim(), name: $('#dn').value.trim() || undefined }) }); j = await res.json(); } catch (e) { $('#de').textContent = 'No connection to the Back Office.'; return; }
+      if (!j || !j.ok) { $('#de').textContent = (j && (j.error || (j.errors && Object.values(j.errors)[0][0]))) || 'That code did not work.'; return; }
+      ls.set('device.' + APP, j.device_token); toast('This device is set up.'); done();
     };
   }
   const ICON = {
@@ -94,5 +111,5 @@ window.UI = (function () {
     o = o || {}; if (vals.length < 2) return ''; const W = 90, H = 28, max = Math.max(...vals), min = Math.min(...vals), r = max - min || 1;
     return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><path d="${vals.map((v, i) => (i ? 'L' : 'M') + (i * W / (vals.length - 1)).toFixed(1) + ' ' + (H - 3 - (v - min) / r * (H - 6)).toFixed(1)).join(' ')}" fill="none" stroke="${o.color || 'var(--c1)'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   }
-  return { $, esc, ls, num, compact, money, moneyT, ago, dlabel, initials, delta, toast, sheet, client, Offline, tabs, header, skeleton, area, bars, hbars, donut, ring, bullet, spark, icon };
+  return { device, forgetDevice, registerView, $, esc, ls, num, compact, money, moneyT, ago, dlabel, initials, delta, toast, sheet, client, Offline, tabs, header, skeleton, area, bars, hbars, donut, ring, bullet, spark, icon };
 })();

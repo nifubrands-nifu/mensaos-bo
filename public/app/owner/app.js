@@ -38,6 +38,7 @@
 
   // ---------------------------------------------------------------- sign in
   function loginView() {
+    if (UI.device && !UI.device()) return UI.registerView(loginView);   // this phone has to be set up first
     $('#bar').innerHTML = ''; tabs([], '');
     $('#view').innerHTML = `<div class="login"><img src="mark.png" alt="MensaOS"><h1>MensaOS Owner</h1><p class="sub">How the business is doing, and what needs your decision.</p>
       <label>Email</label><input id="em" type="email" autocomplete="username" autocapitalize="off"><label>Password</label><input id="pw" type="password" autocomplete="current-password"><button class="btn" id="go">Sign in</button><div id="le" class="err"></div></div>`;

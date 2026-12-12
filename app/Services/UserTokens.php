@@ -9,15 +9,15 @@ use Illuminate\Support\Str;
 /** Bearer tokens for the phone apps. Only a hash is stored; one token = one person, one app, one device. */
 final class UserTokens
 {
-    public const APPS = ['stock', 'owner', 'staff'];
+    public const APPS = ['stock', 'owner', 'staff', 'control'];
 
     /** @return array{token: string, expires_at: string} */
-    public static function issue(User $user, string $app, ?string $device, ?string $ip): array
+    public static function issue(User $user, string $app, ?string $device, ?string $ip, ?int $appDeviceId = null): array
     {
         $token = 'ut_'.Str::random(48);
         $days = (int) config('backoffice.app_token_days', 30);
         $expires = now()->addDays($days);
-        DB::table('user_tokens')->insert(['user_id' => $user->id, 'app' => $app, 'token_hash' => hash('sha256', $token), 'device_name' => $device ? mb_substr($device, 0, 60) : null,
+        DB::table('user_tokens')->insert(['user_id' => $user->id, 'app' => $app, 'token_hash' => hash('sha256', $token), 'device_name' => $device ? mb_substr($device, 0, 60) : null, 'app_device_id' => $appDeviceId,
             'last_ip' => $ip, 'last_used_at' => now(), 'expires_at' => $expires, 'created_at' => now(), 'updated_at' => now()]);
 
         return ['token' => $token, 'expires_at' => $expires->toIso8601String()];

@@ -35,6 +35,54 @@ class PublicTicketController extends Controller
         return TicketOrder::where('site_id', $site->id)->where('channel', 'online')->where('public_token', $token)->firstOrFail();
     }
 
+    /** The guest who proved who they are with an emailed code (the Customer Experience app or the website), or null. Only they may spend points. */
+    private function member(Request $r): ?\App\Models\Customer
+    {
+        $t = (string) $r->input('member', '');
+        $row = $t !== '' ? \App\Services\MemberPortal::findToken($t) : null;
+
+        return $row ? app(\App\Services\CustomerService::class)->resolve((int) $row->customer_id) : null;
+    }
+
+    /** POST member/code {email, name?}: emails a six-digit code. Always answers the same, so it never reveals who has an account. */
+    public function memberCode(Request $r, string $code)
+    {
+        $this->site($code);
+        $in = $r->validate(['email' => ['required', 'email', 'max:190'], 'name' => ['nullable', 'string', 'max:100']]);
+        \App\Services\MemberPortal::enabled() && app(\App\Services\MemberPortal::class)->requestCode($in['email'], $in['name'] ?? null, $r->ip());
+
+        return response()->json(['ok' => true, 'message' => 'If that address can join, a code is on its way.']);
+    }
+
+    /** POST member/verify {email, code, marketing?}: signs the guest in, creating their customer record and rewards account the first time. */
+    public function memberVerify(Request $r, string $code)
+    {
+        $this->site($code);
+        $in = $r->validate(['email' => ['required', 'email', 'max:190'], 'code' => ['required', 'string', 'max:10'], 'marketing' => ['nullable', 'boolean']]);
+        try {
+            $res = app(\App\Services\MemberPortal::class)->verify($in['email'], $in['code'], 'tickets '.$code, (bool) ($in['marketing'] ?? false));
+        } catch (ApiError $e) {
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['ok' => true, 'token' => $res['token']]);
+    }
+
+    /** POST member {member}: what a signed-in guest may spend on tickets. */
+    public function memberInfo(Request $r, string $code)
+    {
+        $this->site($code);
+        $c = $this->member($r);
+        $acct = $c ? \App\Models\LoyaltyAccount::where('customer_id', $c->id)->where('status', 'active')->first() : null;
+        if (! $c || ! $acct) {
+            return response()->json(['ok' => false], 401);
+        }
+        $loy = app(\App\Services\LoyaltyService::class);
+        $rule = $loy->ruleOn(now()->toDateString());
+
+        return response()->json(['ok' => true, 'name' => explode(' ', trim($c->display_name))[0] ?? '', 'points' => $loy->balance($acct), 'point_value_cents' => (int) ($rule?->redeem_value_cents ?? 0), 'min_points' => (int) ($rule?->min_redeem_points ?? 0)]);
+    }
+
     public function form(string $code, int $event)
     {
         $site = $this->site($code);
@@ -51,7 +99,7 @@ class PublicTicketController extends Controller
         });
 
         return view('public.tickets', ['site' => $site, 'e' => $e, 'tz' => $site->timezone ?: 'UTC', 'venue' => Venue::find($e->venue_id), 'types' => $types, 'open' => $this->pay->open($e), 'methods' => $this->pay->methods(),
-            'key' => (string) Str::uuid(), 'currency' => $site->currency ?: 'KES']);
+            'key' => (string) Str::uuid(), 'currency' => $site->currency ?: 'KES', 'memberOn' => \App\Services\MemberPortal::enabled()]);
     }
 
     public function start(Request $r, string $code, int $event)
@@ -62,7 +110,7 @@ class PublicTicketController extends Controller
             return redirect()->route('tk.form', [$code, $event]);
         }
         try {
-            $out = $this->pay->place($site, $e, $r->only(['qty', 'buyer_name', 'email', 'phone', 'method', 'key']), fn (TicketOrder $o) => route('tk.order', [$site->code, $o->public_token]));
+            $out = $this->pay->place($site, $e, $r->only(['qty', 'buyer_name', 'email', 'phone', 'method', 'key', 'redeem_points']), fn (TicketOrder $o) => route('tk.order', [$site->code, $o->public_token]), $this->member($r));
         } catch (ValidationException $x) {
             return back()->withInput()->withErrors(['form' => collect($x->errors())->flatten()->first()]);
         } catch (ApiError $x) {

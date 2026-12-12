@@ -1,6 +1,6 @@
 'use strict';
 // Stock count app: the screens open with no signal (stock rooms are often dead zones); data is never served from here.
-const VERSION = 'stock-v3';
+const VERSION = 'stock-v4'
 const SHELL = ['/app/stock/', '/app/stock/brand.css', '/app/stock/ui.js', '/app/stock/mark.png', '/app/stock/app.js', '/app/stock/manifest.webmanifest', '/app/stock/icon-192.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

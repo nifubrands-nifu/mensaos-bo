@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Schema;
 class DeepDemoSeeder extends Seeder
 {
     /** @var list<class-string<Section>> */
-    public const SECTIONS = [RecipesSection::class, StockSection::class, SalesSection::class, FinanceSection::class, PeopleSection::class];
+    public const SECTIONS = [RecipesSection::class, StockSection::class, SalesSection::class, FinanceSection::class, PeopleSection::class, OperationsSection::class];
 
     public function run(?bool $force = null): void
     {

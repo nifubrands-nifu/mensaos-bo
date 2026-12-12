@@ -628,6 +628,19 @@ class ConfigService
             } elseif (empty($data['items'])) {
                 $errors['items'] = 'Choose at least one item.';
             }
+        } elseif ($entity === 'upsell') {
+            $this->uniqueName('upsell', $name, $e, $errors, 'There is already an upsell rule with that name.');
+            if (empty($data['trigger_items']) && empty($data['trigger_categories'])) {
+                $errors['trigger_items'] = 'Choose at least one trigger: an item or a category.';
+            }
+            if (empty($data['suggest_items'])) {
+                $errors['suggest_items'] = 'Choose at least one item to suggest.';
+            } elseif (count($data['suggest_items']) > 6) {
+                $errors['suggest_items'] = 'Suggest at most 6 items so the waiter can choose at a glance.';
+            }
+            if (array_intersect((array) ($data['suggest_items'] ?? []), (array) ($data['trigger_items'] ?? []))) {
+                $errors['suggest_items'] = 'An item cannot be both a trigger and a suggestion of the same rule.';
+            }
         } elseif ($entity === 'quick_payment') {
             $active = ConfigEntry::where('entity', 'quick_payment')->where('is_active', true)->when($e, fn ($q) => $q->where('id', '!=', $e->id))->count();
             if ($active >= 6) {
@@ -659,12 +672,12 @@ class ConfigService
                     $errors['employee'] = 'That employee already has a staff account.';
                 }
             }
-        } elseif (in_array($entity, ['kitchen_setting', 'service_setting'], true)) {
+        } elseif (in_array($entity, ['kitchen_setting', 'service_setting', 'till_setting'], true)) {
             $mine = array_values(array_filter(array_map('intval', (array) request()->input('site_ids', $e?->site_ids ?? []))));
             $clash = ConfigEntry::where('entity', $entity)->where('is_active', true)->when($e, fn ($q) => $q->where('id', '!=', $e->id))->get()
                 ->first(fn ($c) => empty($c->site_ids) || ! $mine || array_intersect($c->site_ids, $mine));
             if ($clash) {
-                $errors[$entity === 'kitchen_setting' ? 'serve_mode' : 'use_courses'] = $clash->name.' already sets the '.($entity === 'kitchen_setting' ? 'kitchen' : 'service').' rules for these sites. Keep one active rule set per site.';
+                $errors[match ($entity) { 'kitchen_setting' => 'serve_mode', 'till_setting' => 'multiple_tills', default => 'use_courses' }] = $clash->name.' already sets the '.match ($entity) { 'kitchen_setting' => 'kitchen', 'till_setting' => 'till', default => 'service' }.' rules for these sites. Keep one active rule set per site.';
             }
         } elseif ($entity === 'price_category') {
             if (! empty($data['price_list']) && ! ConfigEntry::where('entity', 'price_list')->where('code', $data['price_list'])->where('is_active', true)->exists()) {

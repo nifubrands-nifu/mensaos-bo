@@ -76,6 +76,28 @@ class TillShiftController extends Controller
         });
     }
 
+    /** Put the shift's cash into a safe, or bank it with the slip. */
+    public function place(Request $r, int $shift)
+    {
+        return $this->guard(function () use ($r, $shift) {
+            $s = $this->svc->find($r->user(), $shift);
+            app(\App\Services\CashHandlingService::class)->place($r->user(), $s, (int) $r->input('account'), $r->input('amount'), $r->input('reference'), $r->input('note'), $r->file('slip'));
+
+            return $this->back($s->id, 'Cash placed.');
+        });
+    }
+
+    public function undoPlace(Request $r, int $shift, \App\Models\ShiftCashPlacement $placement)
+    {
+        return $this->guard(function () use ($r, $shift, $placement) {
+            $s = $this->svc->find($r->user(), $shift);
+            abort_unless($placement->shift_id === $s->id, 404);
+            app(\App\Services\CashHandlingService::class)->undoPlacement($r->user(), $placement, (string) $r->input('reason'));
+
+            return $this->back($s->id, 'Placement undone. Place the cash again.');
+        });
+    }
+
     public function reopen(Request $r, int $shift)
     {
         return $this->guard(function () use ($r, $shift) {

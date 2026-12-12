@@ -279,8 +279,12 @@ class PostingService
 
             return [$mk(ChartService::forCategory($cat)->id, true, $a - $tax, $xs), $mk($this->acct('vat_in'), true, $tax, $xs), $mk($bank, false, $a)];
         }
+        if ($e->type === 'safe_payment' && ! $in) {   // paid out of a safe for a category of expense
+            return [$mk(ChartService::forCategory($e->ref_id ? (int) $e->ref_id : null)->id, true, $a), $mk($bank, false, $a)];
+        }
         $counter = match ($e->type) {
             'opening' => $this->acct('opening'),
+            'shift_deposit' => $this->acct('cash_clearing'),   // a shift's cash put in a safe or banked clears the cash-in-transit the shift posted
             'supplier_payment' => $this->acct('ap'),
             'payroll' => $this->acct('net_pay'),
             'transfer_in', 'transfer_out' => $this->acct('transfers_clearing'),

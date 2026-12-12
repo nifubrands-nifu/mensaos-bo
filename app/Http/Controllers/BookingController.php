@@ -188,6 +188,18 @@ class BookingController extends Controller
             'messages' => GuestMessage::where('reservation_id', $reservation->id)->orderByDesc('id')->limit(30)->get()]);
     }
 
+    /** The inbox: reservation requests waiting for a yes or no, as cards, and what was decided lately. */
+    public function requests(Request $r)
+    {
+        $ids = $r->user()->siteIds();
+        $scope = fn () => Reservation::when($ids !== null, fn ($q) => $q->whereIn('site_id', $ids))->when($r->filled('site_id'), fn ($q) => $q->where('site_id', (int) $r->input('site_id')));
+        $waiting = $scope()->where('status', 'requested')->where('starts_at', '>=', now()->subDay())->orderBy('starts_at')->limit(200)->get();
+        $recent = $scope()->whereIn('status', ['confirmed', 'cancelled'])->where('source', 'online')->where('updated_at', '>=', now()->subDays(3))->orderByDesc('updated_at')->limit(15)->get();
+
+        return view('banqueting.requests', ['waiting' => $waiting, 'recent' => $recent, 'sites' => $this->sites($r), 'siteMap' => Site::pluck('code', 'id'), 'tzMap' => Site::pluck('timezone', 'id'), 'currencyMap' => Site::pluck('currency', 'id'),
+            'venueMap' => Venue::pluck('name', 'id'), 'can' => $r->user()->allows('bookings.manage')]);
+    }
+
     public function reservationUpdate(Request $r, Reservation $reservation)
     {
         return $this->done('Saved.', fn () => $this->book->update($r->user(), $reservation, $r->all()));

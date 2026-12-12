@@ -19,6 +19,7 @@ abstract class TestCase extends BaseTestCase
         \App\Services\Access\AccessEngine::flush();   // ids repeat between tests; never reuse a previous test's cached access
         // Tests assume manual work posts straight away; the ones about a second approver switch the setting on themselves.
         config(['backoffice.settings.require_second_approver' => false]);
+        config(['backoffice.app_devices_required' => false]);   // the device set-up has its own tests; the app tests sign in directly
     }
 
     use RefreshDatabase;

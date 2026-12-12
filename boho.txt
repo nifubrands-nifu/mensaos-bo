@@ -1,0 +1,2 @@
+
+Fatal error: Access level to Tests\Feature\KitchenRoutingTest::entry() must be protected (as in class Tests\TestCase) or weaker in C:\laragon\www\mentor-ERP\mentor-backoffice-laravel\tests\Feature\KitchenRoutingTest.php on line 11

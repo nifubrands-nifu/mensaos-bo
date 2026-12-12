@@ -35,8 +35,11 @@ class Ingestor
         'refund.issued' => ['refund_id', 'payment_id', 'amount_cents'],
         'shift.opened' => ['shift_id', 'opened_at'],
         'shift.closed' => ['shift_id', 'closed_at'],
+        'shift.transfer_difference' => ['shift_id', 'transfer_id'],
+        'z_report.closed' => ['shift_id', 'report'],
         'cash.movement' => ['movement_id', 'type', 'amount_cents'],
         'house.charge' => ['entry_id', 'amount_cents'],
+        'void.recorded' => ['ref', 'scope', 'item', 'voided_at'],
         'house.repayment' => ['entry_id', 'amount_cents'],
         'attendance.clock_in' => ['session_id', 'employee_code'],
         'attendance.clock_out' => ['session_id', 'employee_code'],
@@ -148,6 +151,7 @@ class Ingestor
                     report($e);   // a conversion problem must never lose the sale; it stays unconverted and shows in the missing list
                 }
                 $this->lines($sale, $p['lines'] ?? []);
+                $this->taxes($sale, (array) ($p['tax_lines'] ?? []));
                 if (! empty($p['customer'])) {
                     $this->linkCustomer($sale, (string) $p['customer']);
                 }
@@ -228,6 +232,28 @@ class Ingestor
                 ]);
                 $this->recomputeRefunds($site->id, (int) $p['payment_id']);
                 break;
+            case 'z_report.closed':
+                $z = (array) $p['report'];
+                $closedAt = isset($z['closed_at']) ? Carbon::parse($z['closed_at']) : $at;
+                $cash = (array) ($z['cash'] ?? []);
+                DB::table('pos_z_reports')->updateOrInsert(['site_id' => $site->id, 'pos_shift_id' => (int) $p['shift_id'], 'mode' => mb_substr((string) ($z['mode'] ?? 'single'), 0, 10)], [
+                    'register' => isset($z['register']) ? mb_substr((string) $z['register'], 0, 80) : null, 'terminal' => isset($z['terminal']) ? mb_substr((string) $z['terminal'], 0, 40) : null,
+                    'cashier' => $z['cashier'] ?? null, 'opened_by' => $z['opened_by'] ?? null, 'closed_by' => $z['closed_by'] ?? null,
+                    'opened_at' => isset($z['opened_at']) ? Carbon::parse($z['opened_at']) : null, 'closed_at' => $closedAt, 'business_date' => $closedAt->copy()->setTimezone($tz)->toDateString(), 'currency' => $z['currency'] ?? $site->currency,
+                    'orders' => (int) ($z['orders'] ?? 0), 'sales_cents' => (int) (((array) ($z['sales'] ?? []))['total'] ?? 0),
+                    'cash_expected_cents' => isset($cash['expected']) ? (int) $cash['expected'] : null, 'cash_counted_cents' => isset($cash['counted']) ? (int) $cash['counted'] : null, 'cash_variance_cents' => isset($cash['variance']) ? (int) $cash['variance'] : null,
+                    'report' => json_encode($z), 'created_at' => now(), 'updated_at' => now(),
+                ]);
+                break;
+            case 'shift.transfer_difference':
+                // The main till counted a different amount than this till handed over. Counted once (the event id is unique), and added to the till's
+                // shortage or surplus so a Back Office decision on the shortage covers it too.
+                $s = Shift::where('site_id', $site->id)->where('pos_shift_id', (int) $p['shift_id'])->first();
+                if ($s) {
+                    $s->update(['shortage_cents' => (int) $s->shortage_cents + max(0, (int) ($p['shortage_cents'] ?? 0)), 'surplus_cents' => (int) $s->surplus_cents + max(0, (int) ($p['surplus_cents'] ?? 0)),
+                        'transfer_difference_cents' => (int) ($p['received_cents'] ?? 0) - (int) ($p['declared_cents'] ?? 0)]);
+                }
+                break;
             case 'shift.opened':
             case 'shift.closed':
                 $s = Shift::firstOrNew(['site_id' => $site->id, 'pos_shift_id' => (int) $p['shift_id']]);
@@ -287,6 +313,19 @@ class Ingestor
                     'qty' => (float) ($p['qty'] ?? 1), 'value_cents' => (int) $p['value_cents'], 'reason' => isset($p['reason']) ? mb_substr((string) $p['reason'], 0, 120) : null, 'comment' => isset($p['comment']) ? mb_substr((string) $p['comment'], 0, 255) : null,
                     'bearer_type' => in_array($p['bearer_type'] ?? 'house', ['house', 'waiter', 'employee'], true) ? $p['bearer_type'] : 'house', 'bearer' => $p['bearer'] ?? null, 'by' => $p['by'] ?? null, 'order_type' => $p['order_type'] ?? null,
                     'currency' => $p['currency'] ?? $site->currency, 'business_date' => $when->copy()->setTimezone($tz)->toDateString(), 'occurred_at' => $when,
+                ]);
+                break;
+            case 'void.recorded':
+                $vat = isset($p['voided_at']) ? Carbon::parse($p['voided_at']) : $at;
+                DB::table('pos_voids')->updateOrInsert(['site_id' => $site->id, 'pos_ref' => mb_substr((string) $p['ref'], 0, 60)], [
+                    'scope' => ($p['scope'] ?? 'item') === 'order' ? 'order' : 'item', 'pos_order_id' => $p['order_id'] ?? null, 'order_type' => $p['order_type'] ?? null, 'table_label' => isset($p['table']) ? mb_substr((string) $p['table'], 0, 40) : null,
+                    'item' => mb_substr((string) $p['item'], 0, 160), 'sku' => $p['sku'] ?? null, 'qty' => (float) ($p['qty'] ?? 1), 'value_cents' => (int) ($p['value_cents'] ?? 0),
+                    'reason_code' => $p['reason_code'] ?? null, 'reason' => isset($p['reason']) ? mb_substr((string) $p['reason'], 0, 160) : null, 'comment' => isset($p['comment']) ? mb_substr((string) $p['comment'], 0, 255) : null,
+                    'voided_by' => $p['voided_by'] ?? null, 'authorized_by' => $p['authorized_by'] ?? null, 'posted_by' => $p['posted_by'] ?? null,
+                    'stock_effect' => isset($p['stock_effect']) ? mb_substr((string) $p['stock_effect'], 0, 120) : null, 'writes_off' => (bool) ($p['writes_off'] ?? false),
+                    'bearer_type' => in_array($p['bearer_type'] ?? 'house', ['house', 'waiter', 'employee'], true) ? $p['bearer_type'] : 'house', 'bearer' => $p['bearer'] ?? null,
+                    'currency' => $p['currency'] ?? $site->currency, 'business_date' => $vat->copy()->setTimezone($tz)->toDateString(),
+                    'posted_at' => isset($p['posted_at']) ? Carbon::parse($p['posted_at']) : null, 'voided_at' => $vat,
                 ]);
                 break;
             case 'kitchen.prepared':
@@ -394,6 +433,20 @@ class Ingestor
                 'qty' => (float) ($l['qty'] ?? 1), 'unit_cents' => (int) ($l['unit_price_cents'] ?? 0), 'total_cents' => (int) ($l['total_cents'] ?? 0),
                 'production_place' => ($l['production_place'] ?? null) ? mb_substr((string) $l['production_place'], 0, 40) : null,
                 'modifiers' => collect($l['modifiers'] ?? [])->filter(fn ($m) => is_array($m) && isset($m['name']))->map(fn ($m) => ['name' => mb_substr((string) $m['name'], 0, 120), 'qty' => (float) ($m['qty'] ?? 1), 'default_qty' => (float) ($m['default_qty'] ?? 0), 'half' => (bool) ($m['half'] ?? false), 'production_place' => ($m['production_place'] ?? null) ? mb_substr((string) $m['production_place'], 0, 40) : null])->values()->all() ?: null]);
+        }
+    }
+
+    /** Each tax and levy on the sale as the till worked it out, replaced whole so a re-sent sale never doubles. */
+    private function taxes(Sale $sale, array $lines): void
+    {
+        \Illuminate\Support\Facades\DB::table('sale_taxes')->where('sale_id', $sale->id)->delete();
+        foreach ($lines as $l) {
+            if (! is_array($l) || empty($l['code'])) {
+                continue;
+            }
+            \Illuminate\Support\Facades\DB::table('sale_taxes')->insert(['sale_id' => $sale->id, 'site_id' => $sale->site_id, 'business_date' => $sale->business_date instanceof \DateTimeInterface ? $sale->business_date->format('Y-m-d') : $sale->business_date, 'code' => mb_substr((string) $l['code'], 0, 40),
+                'name' => mb_substr((string) ($l['name'] ?? $l['code']), 0, 100), 'kind' => in_array($l['kind'] ?? '', ['tax', 'levy'], true) ? $l['kind'] : 'tax', 'rate' => (float) ($l['rate'] ?? 0),
+                'inclusive' => (bool) ($l['inclusive'] ?? false), 'taxable_cents' => (int) ($l['taxable_cents'] ?? 0), 'amount_cents' => (int) ($l['amount_cents'] ?? 0)]);
         }
     }
 }

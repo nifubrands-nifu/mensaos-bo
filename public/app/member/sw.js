@@ -1,6 +1,6 @@
 'use strict';
-// Loyalty app: only the screens are kept for offline use. Points, history and vouchers always come live from the business; nothing personal is cached here.
-const VERSION = 'member-v3';
+// Customer Experience app: only the screens are kept for offline use. Points, history and vouchers always come live from the business; nothing personal is cached here.
+const VERSION = 'member-v4';
 const SHELL = ['/app/member/', '/app/member/app.css', '/app/member/app.js', '/app/member/qr.js', '/app/member/manifest.webmanifest', '/app/member/icon-192.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

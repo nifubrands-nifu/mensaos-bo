@@ -173,6 +173,12 @@ class SyncController extends Controller
             'last_pull_at' => ['nullable', 'date'], 'last_push_at' => ['nullable', 'date'], 'last_error' => ['nullable', 'string', 'max:500']]);
         $site = $this->site($r);
         $this->seen($site, $in['terminal'], $in + ['ip' => $r->ip()]);
+        if (is_array($live = $r->input('live'))) {   // Smart Control: the till's live picture, replaced on each change
+            $json = json_encode($live);
+            if ($json !== false && strlen($json) < 600000) {
+                \Illuminate\Support\Facades\DB::table('site_live_snapshots')->updateOrInsert(['site_id' => $site->id], ['terminal' => $in['terminal'], 'payload' => $json, 'received_at' => now()]);
+            }
+        }
         $pkg = ConfigPackage::latestPublished();
         // A "Force sync" pressed in the Back Office rides back on the next heartbeat; every till of the site sees it once, then it clears.
         $force = (bool) $site->force_sync_requested_at;
