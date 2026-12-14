@@ -197,7 +197,7 @@ class PublicWebsiteTest extends TestCase
                 ['type' => 'image_text', 'heading' => 'Our kitchen', 'body' => 'Fire and smoke', 'image' => str_repeat('b', 40), 'sort' => 60],
                 ['type' => 'bogus', 'heading' => 'x'], ['type' => ''],
             ]], ['title' => 'Old page', 'delete' => 1]]]];
-        $this->actingAs($u)->get(route('online.edit', [$w, 'tab' => 'pages']))->assertOk()->assertSee('Page builder')->assertSee('Home page sections');
+        $this->actingAs($u)->get(route('online.edit', [$w, 'tab' => 'pages']))->assertOk()->assertSee('Open the website builder');
         $this->actingAs($u)->post(route('online.update', $w), $post)->assertRedirect();
         $w->refresh();
         $this->assertSame('private-catering', $w->site_pages['custom'][0]['slug']);

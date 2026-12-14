@@ -5,8 +5,8 @@
 <p class="sub"><a href="{{ route('online.index') }}">← Websites</a> @if($w)· <a href="{{ $w->url() }}" target="_blank" rel="noopener">{{ $w->url() }}</a> · <a href="{{ route('online.qr', $w) }}">QR codes</a>@endif</p>
 @if(session('ok'))<p class="ok">{{ session('ok') }}</p>@endif
 @if($errors->any())<p class="err" role="alert">{{ $errors->first() }}</p>@endif
-@php($tabs = ['main' => 'Main', 'site' => 'Website pages', 'pages' => 'Page builder', 'design' => 'Design', 'marketing' => 'Marketing & SEO', 'payments' => 'Orders & payments', 'hours' => 'Opening hours', 'dine' => 'Dine-in'])
-@if($w)<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">@foreach($tabs as $k => $l)@if($k !== 'dine' || $w->mode === 'dine_in')@if(! in_array($k, ['payments', 'hours']) || $w->mode !== 'qr_menu')<a class="btn sm {{ $tab === $k ? 'primary' : '' }}" href="{{ route('online.edit', [$w, 'tab' => $k]) }}">{{ $l }}</a>@endif @endif @endforeach</div>@endif
+@php($tabs = ['main' => 'Main', 'site' => 'Website pages', 'pages' => 'Website builder', 'design' => 'Design', 'marketing' => 'Marketing & SEO', 'payments' => 'Orders & payments', 'hours' => 'Opening hours', 'dine' => 'Dine-in'])
+@if($w)<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">@foreach($tabs as $k => $l)@if($k !== 'dine' || $w->mode === 'dine_in')@if(! in_array($k, ['payments', 'hours']) || $w->mode !== 'qr_menu')<a class="btn sm {{ $tab === $k ? 'primary' : '' }}" href="{{ $k === 'pages' ? route('online.builder', $w) : route('online.edit', [$w, 'tab' => $k]) }}">{{ $l }}</a>@endif @endif @endforeach</div>@endif
 @php($t = $w ? $tab : 'main')
 @php($d = $w?->design ?? [])
 @php($m = $w?->marketing ?? [])
@@ -49,32 +49,8 @@
 <label>Line at the bottom of every page</label><input name="site_pages[footer]" maxlength="200" value="{{ old('site_pages.footer', $raw['footer'] ?? '') }}">
 <p class="muted">Address, phone, opening hours and social links come from the Design and Marketing tabs. Events on the Events page are chosen on each event's ticket page.</p>
 @elseif($t === 'pages')
-@php($pg = \App\Services\SiteTemplates::pages($w))
-@php($custom = \App\Services\SiteTemplates::customPages($w))
-@php($homeNow = \App\Services\SiteTemplates::homeSections($w))
-@php($imgOpts = collect([['Cover picture', $pics['cover'] ?? null], ['Logo', $pics['logo'] ?? null]])->filter(fn ($x) => $x[1])->merge(collect($pics['gallery'] ?? [])->values()->map(fn ($g, $i) => [$g->caption ?: 'Gallery picture '.($i + 1), $g])))
-<p class="muted">Arrange the home page and add your own pages (for example Catering, Private dining or Our team). Pictures come from the <a href="{{ route('online.edit', [$w, 'tab' => 'design']) }}">Design</a> tab. Save to see the changes at <a href="{{ route('site.home', $w->slug) }}" target="_blank" rel="noopener">{{ route('site.home', $w->slug) }}</a>.</p>
-<h3>Home page sections</h3>
-<p class="muted">Lower numbers come first. Untick a section to hide it. Gallery and events also follow their switches on the Website pages tab.</p>
-@foreach(\App\Services\SiteTemplates::HOME_SECTIONS as $k => $l)
-<div class="row" style="align-items:center"><label class="check" style="flex:1"><input type="checkbox" name="site_pages[home][{{ $k }}][show]" value="1" @checked(in_array($k, $homeNow, true))> {{ $l }}</label><input type="number" name="site_pages[home][{{ $k }}][pos]" min="1" max="99" style="max-width:90px" value="{{ (array_search($k, array_merge($homeNow, array_diff(array_keys(\App\Services\SiteTemplates::HOME_SECTIONS), $homeNow)), true) + 1) * 10 }}" aria-label="Position of {{ $l }}"></div>@endforeach
-<h3 style="margin-top:20px">Your own pages</h3>
-<p class="muted">Up to {{ \App\Services\SiteTemplates::MAX_PAGES }} pages with up to {{ \App\Services\SiteTemplates::MAX_BLOCKS }} blocks each. Blocks follow the number in their Position box. To remove a page, tick Delete; to remove a block, set its type to nothing. The page address is <code>{{ route('site.page', [$w->slug, 'name']) }}</code>.</p>
-@php($rows = array_merge($custom, count($custom) < \App\Services\SiteTemplates::MAX_PAGES ? [['title' => '', 'slug' => '', 'nav' => true, 'blocks' => []]] : []))
-@foreach($rows as $i => $pgx)
-<fieldset class="card" style="margin:10px 0"><legend><b>{{ $pgx['title'] !== '' ? $pgx['title'] : 'New page' }}</b></legend>
-<div class="row"><div><label>Page title</label><input name="site_pages[custom][{{ $i }}][title]" maxlength="60" value="{{ $pgx['title'] }}"></div><div><label>Address ending</label><input name="site_pages[custom][{{ $i }}][slug]" maxlength="40" value="{{ $pgx['slug'] }}" placeholder="from the title"></div></div>
-<label class="check"><input type="checkbox" name="site_pages[custom][{{ $i }}][nav]" value="1" @checked($pgx['nav'])> Show in the top menu</label>@if($pgx['title'] !== '')<label class="check"><input type="checkbox" name="site_pages[custom][{{ $i }}][delete]" value="1"> Delete this page</label>@endif
-@php($blocks = array_pad($pgx['blocks'], min(count($pgx['blocks']) + 3, \App\Services\SiteTemplates::MAX_BLOCKS), ['type' => '']))
-@foreach($blocks as $j => $b)<div style="border-top:1px solid var(--line,#ddd);padding-top:8px;margin-top:8px">
-<div class="row"><div><label>Block {{ $j + 1 }}</label><select name="site_pages[custom][{{ $i }}][blocks][{{ $j }}][type]"><option value="">(nothing)</option>@foreach(\App\Services\SiteTemplates::BLOCKS as $bk => $bl)<option value="{{ $bk }}" @selected(($b['type'] ?? '') === $bk)>{{ $bl }}</option>@endforeach</select></div><div style="max-width:110px"><label>Position</label><input type="number" min="1" max="999" name="site_pages[custom][{{ $i }}][blocks][{{ $j }}][sort]" value="{{ ($j + 1) * 10 }}"></div></div>
-<input name="site_pages[custom][{{ $i }}][blocks][{{ $j }}][heading]" maxlength="100" placeholder="Heading (or the author, for a quote)" value="{{ $b['heading'] ?? '' }}">
-<textarea name="site_pages[custom][{{ $i }}][blocks][{{ $j }}][body]" rows="2" maxlength="2000" placeholder="Text">{{ $b['body'] ?? '' }}</textarea>
-<div class="row"><select name="site_pages[custom][{{ $i }}][blocks][{{ $j }}][image]" aria-label="Picture"><option value="">No picture</option>@foreach($imgOpts as [$cap, $img])<option value="{{ $img->sha1 }}" @selected(($b['image'] ?? '') === $img->sha1)>{{ $cap }}</option>@endforeach</select>
-<select name="site_pages[custom][{{ $i }}][blocks][{{ $j }}][side]" aria-label="Picture side"><option value="right" @selected(($b['side'] ?? 'right') === 'right')>Picture on the right</option><option value="left" @selected(($b['side'] ?? '') === 'left')>Picture on the left</option></select></div>
-<div class="row"><input name="site_pages[custom][{{ $i }}][blocks][{{ $j }}][label]" maxlength="40" placeholder="Button text" value="{{ $b['label'] ?? '' }}"><select name="site_pages[custom][{{ $i }}][blocks][{{ $j }}][target]" aria-label="Button goes to">@foreach(\App\Services\SiteTemplates::TARGETS as $tk => $tl)<option value="{{ $tk }}" @selected(($b['target'] ?? 'menu') === $tk)>{{ $tl }}</option>@endforeach</select></div>
-<input name="site_pages[custom][{{ $i }}][blocks][{{ $j }}][url]" maxlength="300" placeholder="https://… (only for another web address)" value="{{ $b['url'] ?? '' }}"></div>@endforeach
-</fieldset>@endforeach
+<p>The page builder has moved to a full editor with ready-made templates, blocks you can add, move and edit, and a live preview.</p>
+<p><a class="btn primary" href="{{ route('online.builder', $w) }}">Open the website builder</a></p>
 @elseif($t === 'design')
 @php($dd = \App\Services\GuestBrandService::clean($d))
 @include('partials.guest_design_fields', ['d' => $dd, 'field' => 'design', 'withLayout' => true])

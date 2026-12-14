@@ -261,3 +261,32 @@ Artisan::command('sms:check-balance', function (\App\Services\SmsBalanceMonitor 
     $this->line('SMS balance check: '.$m->check());
 })->purpose('Email the alert address when the SMS credit is low');
 Schedule::command('sms:check-balance')->hourly()->withoutOverlapping()->onOneServer();
+
+// Weather for each site (Open-Meteo) and the daily saved forecast, so forecast can be compared with actual and learned from.
+Artisan::command('weather:fetch', function (\App\Services\WeatherService $w) {
+    foreach ($w->fetchAll() as $id => $r) {
+        $this->line('Site '.$id.': '.($r['ok'] ? $r['days'].' days stored' : 'skipped — '.$r['error']));
+    }
+})->purpose('Fetch the weather for every active site from Open-Meteo');
+
+Artisan::command('forecast:snapshot {--days=14 : how many coming days to save} {--no-backfill : do not back-test sites with no saved forecasts}', function (\App\Services\ForecastTracker $t) {
+    if (! $this->option('no-backfill')) {
+        foreach ($t->backfillNew() as $id => $n) {
+            $this->line('Site '.$id.': back-tested '.$n.' past days');
+        }
+    }
+    foreach (\App\Models\Site::where('is_active', true)->get() as $s) {
+        $this->line('Site '.$s->id.': saved '.$t->snapshot($s, max(1, min(28, (int) $this->option('days')))).' days');
+    }
+    \App\Models\ForecastSnapshot::whereDate('day', '<', now()->subDays(150)->toDateString())->delete();
+})->purpose('Save today\'s forecast for the coming days (and back-test sites that have none yet)');
+
+Artisan::command('forecast:backtest {--weeks=8} {--site= : one site id}', function (\App\Services\ForecastTracker $t) {
+    $sites = \App\Models\Site::where('is_active', true)->when($this->option('site'), fn ($q, $id) => $q->whereKey($id))->get();
+    foreach ($sites as $s) {
+        $this->line($s->name.': replayed '.$t->backtest($s, max(2, min(26, (int) $this->option('weeks')))).' days');
+    }
+})->purpose('Replay the last weeks, forecasting each day from what was known before it, so there is a record to learn from');
+
+Schedule::command('weather:fetch')->everyThreeHours()->withoutOverlapping()->onOneServer()->when(fn () => \App\Services\WeatherService::enabled());
+Schedule::command('forecast:snapshot')->dailyAt('05:20')->withoutOverlapping()->onOneServer();

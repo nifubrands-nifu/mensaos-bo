@@ -1,6 +1,6 @@
 'use strict';
 // Staff app: the screens open with no signal; data is never served from here (the app keeps its own copy of the last home screen).
-const VERSION = 'staff-v5'
+const VERSION = 'staff-v6'
 const SHELL = ['/app/staff/', '/app/staff/brand.css', '/app/staff/ui.js', '/app/staff/app.js', '/app/staff/manifest.webmanifest', '/app/staff/icon-192.png', '/app/staff/mark.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

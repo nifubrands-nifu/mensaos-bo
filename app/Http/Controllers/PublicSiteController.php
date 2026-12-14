@@ -59,10 +59,34 @@ class PublicSiteController extends Controller
     public function home(string $slug)
     {
         $c = $this->ctx($this->web($slug), 'home');
-        $c['events'] = $c['f']['events'] ? PublicEvents::upcoming($c['site'], 3) : [];
-        $c['sections'] = SiteTemplates::homeSections($c['w']);
+        $c['blocks'] = SiteTemplates::homeBlocks($c['w']);
+        $c['events'] = $c['f']['events'] && collect($c['blocks'])->contains('type', 'events') ? PublicEvents::upcoming($c['site'], 6) : [];
 
         return view('public.web.home', $c);
+    }
+
+    /** The builder's live preview: the page as the guest would see it, from the draft in the editor. Nothing is saved. */
+    public function draft(Website $w, array $layout, string $tpl, string $which): string
+    {
+        $w->setRelation('site', $w->site ?? Site::find($w->site_id));
+        $sp = $w->site_pages ?? [];
+        $sp['layout'] = $layout;
+        $w->site_pages = $sp;
+        $w->template = array_key_exists($tpl, SiteTemplates::ALL) ? $tpl : SiteTemplates::template($w);
+        if ($which === 'home') {
+            $c = $this->ctx($w, 'home');
+            $c['blocks'] = $layout['home'];
+            $c['events'] = $c['f']['events'] ? PublicEvents::upcoming($c['site'], 6) : [];
+
+            return view('public.web.home', $c)->render();
+        }
+        $pg = collect($layout['pages'])->firstWhere('slug', $which) ?? abort(404);
+        $c = $this->ctx($w, 'p:'.$pg['slug']);
+        $c['pg'] = $pg;
+        $c['title'] = $pg['title'].' · '.$w->name;
+        $c['events'] = $c['f']['events'] ? PublicEvents::upcoming($c['site'], 6) : [];
+
+        return view('public.web.page', $c)->render();
     }
 
     /** One of the venue's own pages, made of the blocks it chose. */
@@ -73,7 +97,7 @@ class PublicSiteController extends Controller
         $c = $this->ctx($w, 'p:'.$pg['slug']);
         $c['pg'] = $pg;
         $c['title'] = $pg['title'].' · '.$w->name;
-        $c['events'] = collect($pg['blocks'])->contains('type', 'events') && $c['f']['events'] ? PublicEvents::upcoming($c['site'], 3) : [];
+        $c['events'] = collect($pg['blocks'])->contains('type', 'events') && $c['f']['events'] ? PublicEvents::upcoming($c['site'], 6) : [];
 
         return view('public.web.page', $c);
     }

@@ -7,7 +7,7 @@
 <label>Name</label><input type="text" name="name" value="{{ old('name', $site?->name) }}" required>
 <label>Timezone</label><input type="text" name="timezone" value="{{ old('timezone', $site?->timezone ?? 'Africa/Nairobi') }}" required>
 <label>Currency code</label><input type="text" name="currency" value="{{ old('currency', $site?->currency ?? 'KES') }}" required>
-<label>Latitude (for delivery radius zones)</label><input type="text" name="latitude" value="{{ old('latitude', $site?->latitude) }}" placeholder="-1.2921">
+<label>Latitude (delivery zones, and the weather in the forecast)</label><input type="text" name="latitude" value="{{ old('latitude', $site?->latitude) }}" placeholder="-1.2921">
 <label>Longitude</label><input type="text" name="longitude" value="{{ old('longitude', $site?->longitude) }}" placeholder="36.8219">
 @if($site)<label class="check mt"><input type="checkbox" name="is_active" value="1" {{ $site->is_active ? 'checked' : '' }}> Active</label>@endif
 <p class="mt"><button class="btn primary">Save</button> <a class="btn" href="{{ route('sites.index') }}">Cancel</a></p></form></div>

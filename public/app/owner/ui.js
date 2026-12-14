@@ -63,13 +63,16 @@ window.UI = (function () {
   // ---- charts
   const uid = (() => { let i = 0; return () => 'g' + (++i); })();
   /** Area/line chart. pts: [{x: label, y: number}] */
+  /** Entrance animation plays the first time a chart is drawn, not on every refresh of the same figures. */
+  const seenCharts = new Set();
+  const fresh = (label, pts) => { const k = (label || '') + '|' + pts.length + '|' + (pts[0] && pts[0].x) + '|' + (pts.length && pts[pts.length - 1].x); if (seenCharts.has(k)) return ''; seenCharts.add(k); return ' an'; };
   function area(pts, o) {
     o = o || {}; const W = 320, H = o.h || 150, pl = 4, pr = 4, pt = 14, pb = 22; if (!pts.length) return '<div class="empty">No data yet.</div>';
     const ys = pts.map((p) => p.y), max = Math.max(1, ...ys) * 1.08, n = pts.length, gx = (i) => pl + (n === 1 ? (W - pl - pr) / 2 : i * (W - pl - pr) / (n - 1)), gy = (v) => pt + (H - pt - pb) * (1 - v / max);
     const d = pts.map((p, i) => (i ? 'L' : 'M') + gx(i).toFixed(1) + ' ' + gy(p.y).toFixed(1)).join(' '), id = uid(), col = o.color || 'var(--c1)', fmt = o.fmt || ((v) => compact(v));
     const lastI = n - 1, hi = ys.indexOf(Math.max(...ys)), idx = [0, Math.floor((n - 1) / 2), n - 1].filter((v, i, a) => a.indexOf(v) === i);
-    return `<svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || 'Trend')}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".38"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
-      <line class="ax" x1="${pl}" x2="${W - pr}" y1="${H - pb}" y2="${H - pb}"/><path d="${d} L${gx(lastI).toFixed(1)} ${H - pb} L${gx(0).toFixed(1)} ${H - pb} Z" fill="url(#${id})"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+    return `<svg class="ch${fresh(o.label, pts)}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || 'Trend')}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".38"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+      <line class="ax" x1="${pl}" x2="${W - pr}" y1="${H - pb}" y2="${H - pb}"/><path d="${d} L${gx(lastI).toFixed(1)} ${H - pb} L${gx(0).toFixed(1)} ${H - pb} Z" fill="url(#${id})" class="fa"/><path d="${d}" pathLength="1" class="ln" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
       <circle cx="${gx(lastI).toFixed(1)}" cy="${gy(ys[lastI]).toFixed(1)}" r="4.5" fill="var(--pink)" stroke="var(--ground)" stroke-width="2"/>
       <text x="${gx(hi).toFixed(1)}" y="${(gy(ys[hi]) - 7).toFixed(1)}" text-anchor="${hi === 0 ? 'start' : hi === lastI ? 'end' : 'middle'}" style="fill:var(--ink)">${esc(fmt(ys[hi]))}</text>
       ${idx.map((i) => `<text x="${gx(i).toFixed(1)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === lastI ? 'end' : 'middle'}">${esc(pts[i].x)}</text>`).join('')}</svg>`;
@@ -78,8 +81,8 @@ window.UI = (function () {
   function bars(pts, o) {
     o = o || {}; const W = 320, H = o.h || 130, pb = 20, pt = 12; if (!pts.length) return '<div class="empty">No data yet.</div>';
     const max = Math.max(1, ...pts.map((p) => p.y)), n = pts.length, bw = (W / n) * 0.66, top = pts.map((p) => p.y).indexOf(max), step = Math.ceil(n / (o.labels || 7));
-    return `<svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || 'Bars')}"><line class="ax" x1="0" x2="${W}" y1="${H - pb}" y2="${H - pb}"/>` + pts.map((p, i) => {
-      const h = Math.max(p.y > 0 ? 2 : 0, (H - pb - pt) * p.y / max), x = (W / n) * i + (W / n - bw) / 2; return `<rect x="${x.toFixed(1)}" y="${(H - pb - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(5, bw / 2).toFixed(1)}" fill="${o.peak && i === top ? 'var(--pink)' : (o.color || 'var(--c1)')}"${o.peak && i === top ? '' : ' opacity=".85"'}/>` + (i % step === 0 ? `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle">${esc(p.x)}</text>` : '');
+    return `<svg class="ch${fresh(o.label, pts)}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || 'Bars')}"><line class="ax" x1="0" x2="${W}" y1="${H - pb}" y2="${H - pb}"/>` + pts.map((p, i) => {
+      const h = Math.max(p.y > 0 ? 2 : 0, (H - pb - pt) * p.y / max), x = (W / n) * i + (W / n - bw) / 2; return `<rect x="${x.toFixed(1)}" y="${(H - pb - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(5, bw / 2).toFixed(1)}" class="bar" style="--i:${i}" fill="${o.peak && i === top ? 'var(--pink)' : (o.color || 'var(--c1)')}"${o.peak && i === top ? '' : ' opacity=".85"'}/>` + (i % step === 0 ? `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle">${esc(p.x)}</text>` : '');
     }).join('') + '</svg>';
   }
   /** Horizontal bars as HTML so long names wrap/ellipsis. rows: [{name, value, label?}] */
@@ -90,7 +93,7 @@ window.UI = (function () {
   /** Donut with a legend. rows: [{name, value}] */
   function donut(rows, o) {
     o = o || {}; const tot = rows.reduce((a, r) => a + r.value, 0); if (!tot) return '<div class="empty">Nothing to show.</div>'; const R = 46, C = 2 * Math.PI * R; let off = 0, fmt = o.fmt || compact;
-    const arcs = rows.map((r, i) => { const len = r.value / tot * C, s = `<circle r="${R}" cx="60" cy="60" fill="none" stroke="${COLORS[i % COLORS.length]}" stroke-width="16" stroke-dasharray="${Math.max(0, len - 1.5).toFixed(2)} ${(C - len + 1.5).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 60 60)"/>`; off += len; return s; }).join('');
+    const arcs = rows.map((r, i) => { const len = r.value / tot * C, s = `<circle r="${R}" cx="60" cy="60" fill="none" stroke="${COLORS[i % COLORS.length]}" stroke-width="16" stroke-dasharray="${Math.max(0, len - 1.5).toFixed(2)} ${(C - len + 1.5).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 60 60)" class="arc" style="--i:${i}"/>`; off += len; return s; }).join('');
     return `<div class="ringwrap"><div class="ring" style="width:120px;height:120px"><svg viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="${esc(o.label || 'Split')}">${arcs}</svg><div class="c"><div>${esc(o.center != null ? o.center : fmt(tot))}${o.centerSub ? `<small>${esc(o.centerSub)}</small>` : ''}</div></div></div>
       <div class="legend" style="flex-direction:column;margin:0;gap:7px">${rows.map((r, i) => `<span><i style="background:${COLORS[i % COLORS.length]}"></i>${esc(r.name)} <b style="color:var(--ink)">${Math.round(r.value / tot * 100)}%</b></span>`).join('')}</div></div>`;
   }

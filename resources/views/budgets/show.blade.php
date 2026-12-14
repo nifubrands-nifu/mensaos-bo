@@ -94,6 +94,7 @@ $chart = ['labels' => $mons, 'series' => $series, 'what' => $tab];
 @if($scenarios->isNotEmpty())<p>Saved scenarios: @foreach($scenarios as $sc)<a class="btn" href="{{ route('budgets.show', ['budget' => $budget, 'tab' => 'whatif', 'method' => $f['method'], 'growth' => $growth, 'scenario' => $sc->id]) }}">{{ $sc->name }}</a> @endforeach</p>@endif
 @endif
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="{{ asset('js/bo-chartjs-theme.js') }}"></script>
 <script>
 (function () {
   if (!window.Chart) return;

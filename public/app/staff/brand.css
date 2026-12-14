@@ -102,3 +102,11 @@ input[type=checkbox]{width:auto;min-height:0}
 .row[data-done="1"] .n b::after{content:" ✓";color:var(--ok)}
 .row input[data-q]{width:104px;text-align:right;font:700 18px var(--head);padding:10px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Chart entrance: lines draw in, bars grow, rings sweep. Plays once per chart (see fresh() in ui.js) and not at all with reduced motion. */
+svg.ch.an .ln{stroke-dasharray:1;animation:chdraw 1s ease-out backwards}svg.ch.an .fa{animation:chfade .8s ease-out .35s backwards}
+svg.ch.an .bar{transform-box:fill-box;transform-origin:50% 100%;animation:chgrow .6s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i,0)*28ms)}
+.hb .tr i{transform-origin:left center;animation:chgrowx .7s cubic-bezier(.2,.8,.2,1) backwards}
+.ring .arc,.ringwrap .arc{animation:chfade .6s ease-out backwards;animation-delay:calc(var(--i,0)*80ms)}
+@keyframes chdraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}@keyframes chfade{from{opacity:0}to{opacity:1}}@keyframes chgrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}@keyframes chgrowx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media (prefers-reduced-motion:reduce){svg.ch *,.hb .tr i,.ringwrap .arc{animation:none!important}}

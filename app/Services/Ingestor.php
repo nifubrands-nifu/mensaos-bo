@@ -432,6 +432,7 @@ class Ingestor
                 'category' => isset($l['category']) ? mb_substr((string) $l['category'], 0, 80) : null, 'size' => isset($l['size']) ? mb_substr((string) $l['size'], 0, 40) : null,
                 'qty' => (float) ($l['qty'] ?? 1), 'unit_cents' => (int) ($l['unit_price_cents'] ?? 0), 'total_cents' => (int) ($l['total_cents'] ?? 0),
                 'production_place' => ($l['production_place'] ?? null) ? mb_substr((string) $l['production_place'], 0, 40) : null,
+                'chef' => ($l['chef'] ?? null) ? mb_substr((string) $l['chef'], 0, 100) : null, 'prep_seconds' => isset($l['prep_seconds']) && is_numeric($l['prep_seconds']) ? max(0, min(86400, (int) $l['prep_seconds'])) : null,
                 'modifiers' => collect($l['modifiers'] ?? [])->filter(fn ($m) => is_array($m) && isset($m['name']))->map(fn ($m) => ['name' => mb_substr((string) $m['name'], 0, 120), 'qty' => (float) ($m['qty'] ?? 1), 'default_qty' => (float) ($m['default_qty'] ?? 0), 'half' => (bool) ($m['half'] ?? false), 'production_place' => ($m['production_place'] ?? null) ? mb_substr((string) $m['production_place'], 0, 40) : null])->values()->all() ?: null]);
         }
     }

@@ -1,6 +1,6 @@
 'use strict';
 // Owner app: the screens open with no signal; data is never served from here. A push shows a notification even when the app is closed.
-const VERSION = 'owner-v6'
+const VERSION = 'owner-v7'
 const SHELL = ['/app/owner/', '/app/owner/brand.css', '/app/owner/ui.js', '/app/owner/mark.png', '/app/owner/app.js', '/app/owner/manifest.webmanifest', '/app/owner/icon-192.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

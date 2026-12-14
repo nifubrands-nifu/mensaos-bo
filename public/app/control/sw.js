@@ -1,6 +1,6 @@
 'use strict';
 // Smart Control: the screens open with no signal; live data is never served from here.
-const VERSION = 'control-v2'
+const VERSION = 'control-v3'
 const SHELL = ['/app/control/', '/app/control/brand.css', '/app/control/ui.js', '/app/control/mark.png', '/app/control/app.js', '/app/control/manifest.webmanifest', '/app/control/icon-192.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

@@ -59,6 +59,7 @@
 @push('scripts')
 @php($chartLocal = file_exists(public_path('vendor/chartjs/chart.umd.min.js')))
 <script src="{{ $chartLocal ? asset('vendor/chartjs/chart.umd.min.js') : 'https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js' }}"></script>
+<script src="{{ asset('js/bo-chartjs-theme.js') }}"></script>
 <script>
 (function () {
   var data = @json($report['charts']);

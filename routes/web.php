@@ -164,6 +164,18 @@ Route::middleware('auth')->group(function () {
         Route::get('indicators', [\App\Http\Controllers\BusinessController::class, 'indicators'])->name('business.indicators');
         Route::get('labour', [\App\Http\Controllers\BusinessController::class, 'labour'])->name('business.labour');
         Route::get('purchase-process', [\App\Http\Controllers\BusinessController::class, 'purchaseProcess'])->name('business.purchase');
+        Route::get('front-of-house', [\App\Http\Controllers\FohSummaryController::class, 'index'])->name('foh.index');
+        Route::get('front-of-house/csv', [\App\Http\Controllers\FohSummaryController::class, 'csv'])->name('foh.csv');
+        Route::get('forecast', [\App\Http\Controllers\ForecastController::class, 'index'])->name('forecast.index');
+        Route::get('forecast/csv', [\App\Http\Controllers\ForecastController::class, 'csv'])->name('forecast.csv');
+        Route::post('forecast/special', [\App\Http\Controllers\ForecastController::class, 'factorSave'])->middleware('perm:config.edit')->name('forecast.special.save');
+        Route::post('forecast/special/preset', [\App\Http\Controllers\ForecastController::class, 'factorPreset'])->middleware('perm:config.edit')->name('forecast.special.preset');
+        Route::post('forecast/special/{factor}/toggle', [\App\Http\Controllers\ForecastController::class, 'factorToggle'])->middleware('perm:config.edit')->whereNumber('factor')->name('forecast.special.toggle');
+        Route::post('forecast/special/{factor}/delete', [\App\Http\Controllers\ForecastController::class, 'factorDelete'])->middleware('perm:config.edit')->whereNumber('factor')->name('forecast.special.delete');
+        Route::post('forecast/weather', [\App\Http\Controllers\ForecastController::class, 'weatherRefresh'])->middleware('perm:config.edit')->name('forecast.weather');
+        Route::post('forecast/backtest', [\App\Http\Controllers\ForecastController::class, 'backtest'])->middleware('perm:config.edit')->name('forecast.backtest');
+        Route::post('forecast/learning', [\App\Http\Controllers\ForecastController::class, 'learningSettings'])->middleware('perm:config.edit')->name('forecast.learning');
+        Route::post('forecast/settings', [\App\Http\Controllers\ForecastController::class, 'settings'])->middleware('perm:config.edit')->name('forecast.settings');
     });
     Route::middleware('perm:purchasing.view')->prefix('purchasing')->group(function () {
         Route::get('suppliers', [PurchasingController::class, 'suppliers'])->name('purchasing.suppliers');
@@ -1025,6 +1037,8 @@ Route::middleware('auth')->group(function () {
         Route::get('websites/new', [$c, 'edit'])->name('online.create');
         Route::get('websites/{website}', [$c, 'edit'])->whereNumber('website')->name('online.edit');
         Route::get('websites/{website}/qr', [$c, 'qr'])->whereNumber('website')->name('online.qr');
+        Route::get('websites/{website}/builder', [\App\Http\Controllers\SiteBuilderController::class, 'show'])->whereNumber('website')->name('online.builder');
+        Route::post('websites/{website}/builder/preview', [\App\Http\Controllers\SiteBuilderController::class, 'preview'])->whereNumber('website')->name('online.builder.preview');
         Route::get('menus', [$c, 'menuIndex'])->name('online.menus');
         Route::get('menus/new', [$c, 'menuEdit'])->name('online.menu.create');
         Route::get('menus/{menu}', [$c, 'menuEdit'])->whereNumber('menu')->name('online.menu.edit');
@@ -1038,6 +1052,7 @@ Route::middleware('auth')->group(function () {
         $c = \App\Http\Controllers\WebsiteController::class;
         Route::post('websites', [$c, 'save'])->name('online.store');
         Route::post('websites/{website}', [$c, 'save'])->whereNumber('website')->name('online.update');
+        Route::post('websites/{website}/builder', [\App\Http\Controllers\SiteBuilderController::class, 'save'])->whereNumber('website')->name('online.builder.save');
         Route::post('websites/{website}/brand', [$c, 'brandUpload'])->whereNumber('website')->name('online.brand.upload');
         Route::post('websites/{website}/brand/{image}/delete', [$c, 'brandRemove'])->whereNumber(['website', 'image'])->name('online.brand.remove');
         Route::post('websites/{website}/delete', [$c, 'destroy'])->whereNumber('website')->name('online.delete');
